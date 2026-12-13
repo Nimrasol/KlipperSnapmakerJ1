@@ -227,6 +227,17 @@ The value comes from the slicer settings in the file; in OrcaSlicer, the
 retraction of the filament profile counts if it sets one, otherwise that
 of the printer profile.
 
+### Filament sensor notice
+
+When a print starts while a filament sensor is switched off, the touch
+screen shows a short notice, for example "Filament sensor off on the
+right toolhead - a runout will not pause the print".  It does not ask
+anything: the print starts as usual.  The sensor stays off after a
+restart, so the notice keeps one switched off by mistake from going
+unnoticed.  Switch it on again in the extrude panel (**Left Filament /
+Right Filament**).  In Mainsail and Fluidd the notice appears in the
+console.
+
 ### Print modes
 
 The J1 slicer profiles write the IDEX mode into the file (header or
@@ -1286,7 +1297,7 @@ the stock firmware stopped them anyway.  Reported to Snapmaker in
 | Area | Function |
 | --- | --- |
 | Printing | IDEX, duplication, mirror and backup mode from the file or chosen on the touch screen or in the browser, with the model moved in X; tool changes with parking; pause and resume with parking, priming and wiping |
-| Print start | nozzle diameter check against the installed nozzles, retraction warning above 2 mm |
+| Print start | nozzle diameter check against the installed nozzles, retraction warning above 2 mm, notice when a filament sensor is off |
 | Filament | motion sensors on both toolheads, runout and change dialog, load and unload beside the wipers |
 | Home page | heaters on/off with kept targets, load and unload (both at once), nozzle service position, homing, grease distribution, motors and heaters off, Print, Move, Calibration |
 | Power loss | recovery of the interrupted print, offered on the screen at the next start |

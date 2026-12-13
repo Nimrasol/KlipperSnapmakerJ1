@@ -20,6 +20,18 @@ released as git tags `vX.Y.Z`.  The update manager shows this version.
   switched off shows a notice on the touch screen and in the console, so
   a sensor turned off by mistake does not go unnoticed.  The print starts
   as before.  Thanks to @jacob3141 (#34).
+- **Klipper v0.14.0-17** (was v0.14.0-1): clean-up of the motion code
+  and of the web interface status updates, `PROBE_ACCURACY` in its own
+  module.  The main controller firmware stays as it is (no Update
+  Firmware needed).
+- **Moonraker v0.11.0-11** (was v0.11.0-4): more robust reading of the
+  file details (object height, filament weight) and a Spoolman fix.
+- **KlipperScreen v0.4.8-57** (was v0.4.7-229): fixes and clean-up of
+  KlipperScreen, among them every text line of a macro dialog shown, a
+  more robust connection to Moonraker, and the update dialog no longer
+  blocking other dialogs.  Nozzle temperatures set on the touch screen
+  now name the heater (as Mainsail does) instead of sending `M104 T<n>`.
+- The update manager offers the three together with this release.
 
 ## v1.9.0 (2026-12-09)
 

@@ -358,7 +358,9 @@ stock firmware.
   Loading feeds at 320 mm/min (stock: 240).  Both
   nozzles at once: [home page](#home-page).
 - **Left Filament / Right Filament:** switch the filament sensors on or
-  off.  The setting is kept after a restart.
+  off.  The setting is kept after a restart.  A print that starts with
+  a sensor switched off shows a notice; a runout then does not pause
+  the print.
 
 Before loading, unloading, extruding or retracting, the nozzle moves just
 beside its parking wiper, so the filament falls down between the wiper

@@ -14,6 +14,13 @@ released as git tags `vX.Y.Z`.  The update manager shows this version.
   functions, and newer versions of Klipper, Moonraker or KlipperScreen
   that only bring fixes.
 
+## Unreleased
+
+- **Filament sensor notice:** a print that starts with a filament sensor
+  switched off shows a notice on the touch screen and in the console, so
+  a sensor turned off by mistake does not go unnoticed.  The print starts
+  as before.  Thanks to @jacob3141 (#34).
+
 ## v1.9.0 (2026-12-09)
 
 - **Extruder Calibration** in the calibration menu: calibrates how much

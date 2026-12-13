@@ -473,7 +473,9 @@ sensor of a printing toolhead reports it, in backup mode the print
 continues on the other toolhead once.  `SET_FILAMENT_SENSOR` and the
 stock `M412 S<0|1> T<0|1>` switch a sensor; the state is kept in the
 save_variables file (`snap_j1_<name>_enabled`) like the stock EEPROM
-setting.  `RESUME` and `SNAPMAKER_POWER_LOSS_RESUME` prime the
+setting.  At print start `_SNAPMAKER_SENSOR_NOTICE` names a switched-off
+sensor with `M118` (console and touch screen popup), without blocking
+the print.  `RESUME` and `SNAPMAKER_POWER_LOSS_RESUME` prime the
 toolheads (at the purge positions beside the wipers, see below, then
 wiping on them) and refuse to continue when an enabled sensor of a printing
 toolhead saw no filament motion (stock: power loss resume).  The

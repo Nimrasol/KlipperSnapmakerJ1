@@ -34,7 +34,8 @@ def render(name, params, printer):
     env.globals["action_respond_info"] = lambda msg: ""
     out = env.from_string(macro_gcode(name)).render(params=params,
                                                      printer=printer)
-    return [line for line in out.splitlines() if line.strip()]
+    return [line for line in out.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
 
 
 @unittest.skipUnless(jinja2, "Jinja2 not installed")
@@ -87,3 +88,22 @@ class CalMaterial(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(jinja2, "Jinja2 not installed")
+class SensorNotice(unittest.TestCase):
+    def notice(self, t0, t1):
+        sensor = "snapmaker_j1_filament_sensor filament_sensor_t%d"
+        return render("_SNAPMAKER_SENSOR_NOTICE", {},
+                      {sensor % 0: {"enabled": t0}, sensor % 1: {"enabled": t1}})
+
+    def test_both_on_is_silent(self):
+        self.assertEqual(self.notice(True, True), [])
+
+    def test_sensors_off_are_named(self):
+        self.assertEqual(self.notice(True, False), [
+            "M118 Filament sensor off on the right toolhead"
+            " - a runout will not pause the print"])
+        self.assertEqual(self.notice(False, False), [
+            "M118 Filament sensor off on the left and right toolhead"
+            " - a runout will not pause the print"])

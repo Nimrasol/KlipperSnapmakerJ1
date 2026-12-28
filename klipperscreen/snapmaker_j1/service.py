@@ -49,6 +49,9 @@ RING_TRACK = "#4b4d5c"
 NAV_SCALE = 1.4
 # Duration of the filament slide (ms)
 SLIDE_MS = 250
+# The material last tapped for a heater, on any page: materials may share
+# their temperatures (PLA and FLEX)
+tapped = {}
 
 
 def max_target(printer, heater):
@@ -238,6 +241,22 @@ def preset_button(gtk, icon, material, temp):
     return button
 
 
+def show_material(config, buttons, targets):
+    """Highlight the preset {material: button} that has these targets
+    {heater: temp}; none if they are not those of a material"""
+    temps = {heater: dict(presets(config, heater)) for heater in targets}
+    names = [material for material in buttons if targets and all(
+        temps[h].get(material) == target for h, target in targets.items())]
+    last = [m for m in names if all(tapped.get(h) == m for h in targets)]
+    chosen = (last or names or [None])[0]
+    for material, button in buttons.items():
+        context = button.get_style_context()
+        if material == chosen:
+            context.add_class("horizontal_togglebuttons_active")
+        else:
+            context.remove_class("horizontal_togglebuttons_active")
+
+
 def container(child, width):
     # A part of the page on a ground of its own
     box = Gtk.EventBox()
@@ -299,11 +318,18 @@ class TargetEdit:
         self.keypad.entry.set_placeholder_text(str(target))
         for child in self.presets.get_children():
             self.presets.remove(child)
+        buttons = {}
         for i, (material, temp) in enumerate(
                 presets(self.panel._config, heater)):
             button = preset_button(self.panel._gtk, "heat-up", material, temp)
-            button.connect("clicked", lambda w, t=temp: self._ok(t))
+            button.connect("clicked", self._preset, material, temp)
             self.presets.attach(button, i % 2, i // 2, 1, 1)
+            buttons[material] = button
+        show_material(self.panel._config, buttons, {heater: target})
+
+    def _preset(self, widget, material, temp):
+        tapped[self.heater] = material
+        self._ok(temp)
 
     def _ok(self, value):
         limit = max_target(self.panel._printer, self.heater)
@@ -326,13 +352,18 @@ class HeaterPage(ScreenPanel):
     def _stat(self, heater, name):
         return self._printer.get_stat(heater, name) or 0
 
+    def _target(self, heater):
+        # As the tile shows it: a print or the web interface may have set
+        # another one than the kept
+        return int(self._stat(heater, "target") or self.targets[heater])
+
     def _keep(self, heater, temp):
         self.targets[heater] = temp
         settings.save(TARGETS, self.targets)
         show_target(self._printer, heater, self.rows[heater], temp)
 
     def _edit(self, widget, heater):
-        self.edit.open(heater, self.targets[heater])
+        self.edit.open(heater, self._target(heater))
         self.content.remove(self.page)
         self.content.add(self.edit.box)
         self.content.show_all()

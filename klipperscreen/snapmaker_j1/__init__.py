@@ -913,9 +913,28 @@ def _patch_temperature(panel_class):
             self.snapmaker_heaters = off
             _show_heaters(self)
             right.attach(off, 0, 0, 2, 1)
+        _show_presets(self)
         if self._screen.vertical_mode:
             return right
         return _part(right, self._gtk.font_size)
+
+    def _show_presets(self):
+        # The preset the selected heaters are set to
+        buttons = {option: self.labels[option]
+                   for option in self.preheat_options
+                   if option in self.labels}
+        service.show_material(self._config, buttons, {
+            heater: self._printer.get_stat(heater, "target")
+            for heater in self.active_heaters})
+
+    def _select_heater(self, widget, device):
+        select_heater(self, widget, device)
+        _show_presets(self)
+
+    def _set_temperature(self, widget, setting):
+        service.tapped.update(dict.fromkeys(self.active_heaters, setting))
+        set_temperature(self, widget, setting)
+        _show_presets(self)
 
     def _add_device(self, device):
         added = add_device(self, device)
@@ -996,6 +1015,7 @@ def _patch_temperature(panel_class):
         process_update(self, action, data)
         if action == "notify_status_update":
             _show_heaters(self)
+            _show_presets(self)
             for device in self.devices:
                 if "power" in self.devices[device]:
                     _show_power(self, device)
@@ -1003,9 +1023,13 @@ def _patch_temperature(panel_class):
     defaults = {heater: default
                 for heater, _name, default, _tool in service.HEATERS}
     process_update = panel_class.process_update
+    select_heater = panel_class.select_heater
+    set_temperature = panel_class.set_temperature
     _init.snapmaker_j1 = True
     panel_class.__init__ = _init
     panel_class.create_right_panel = _create_right_panel
+    panel_class.select_heater = _select_heater
+    panel_class.set_temperature = _set_temperature
     panel_class.add_device = _add_device
     panel_class.process_update = _process_update
 

@@ -114,8 +114,8 @@ instead.
   grey, and the first digit typed replaces it (whole degrees, up to
   300°C for the nozzles and 100°C for the bed, as the stock firmware;
   ✓ alone keeps it).  Beside it the
-  material presets (PLA, ABS, PETG, FLEX) as tiles set it with one tap.  Back
-  closes the keypad.
+  material presets (PLA, ABS, PETG, FLEX) as tiles set it with one tap; the
+  one of the current target is highlighted.  Back closes the keypad.
   The page keeps the target, also after a restart: 220°C for the
   nozzles and 60°C for the bed by default.
 - **ON / OFF** (the right end of the tile): shows whether the heater is
@@ -343,7 +343,8 @@ Check that the print is still on the plate before you resume.
   home page keeps).  Tap the name of one or more heaters (tinted when
   selected), then tap the temperature to enter one or choose a preset.
   During a print ON/OFF is hidden (no one-tap OFF).
-- **Presets:** each one heats both nozzles and the bed:
+- **Presets:** each one heats both nozzles and the bed.  The one that all
+  selected heaters are set to is highlighted, none with other targets:
 
   | Preset | Nozzles | Bed |
   | --- | --- | --- |

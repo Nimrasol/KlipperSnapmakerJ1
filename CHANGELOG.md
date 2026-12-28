@@ -34,9 +34,13 @@ released as git tags `vX.Y.Z`.  The update manager shows this version.
 - **New Filament page** in place of the Extrude page, also with a button
   on the home page: both nozzles side by side, each with its heater, the
   material presets, distance, speed (1 to 10 mm/s), Unload and Load.
-  **Hold** moves the filament for as long as the button is held.  The
-  preset of the current target is highlighted.  Thanks
+  **Hold** moves the filament for as long as the button is held.  Thanks
   to @hedgehog-bird (#50, #52) and @yopopt (#50).
+- **Highlighted material preset:** the Filament page, the keypad of the
+  heater tiles and the Temperature page show which preset (PLA, ABS, PETG,
+  FLEX) the current target belongs to.  The keypad now starts from the
+  target the tile shows, also when a print or the web interface set it.
+  Thanks to @hedgehog-bird (#50).
 - **Maintenance** submenu in More: Grease (moved from the home page),
   Nozzle Service, Park Nozzles, Home All and Calibration (which also stays
   on the home page).  Pressure Advance has its own entry in More and in the

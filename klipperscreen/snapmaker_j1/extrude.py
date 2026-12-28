@@ -17,7 +17,7 @@ from .feed import Feed
 from .service import (HEATERS, HeaterPage, TargetEdit, container,
                       heater_tile, max_target, nozzle_ready, preset_button,
                       presets, set_ready, set_target, show_heater,
-                      kept_targets)
+                      show_material, kept_targets, tapped)
 
 # KlipperScreen lists only Klipper's own filament sensor types
 FILAMENT_SENSOR = "snapmaker_j1_filament_sensor "
@@ -63,11 +63,11 @@ class Panel(HeaterPage):
         add(tile, 4.4)
         materials = Gtk.Box(spacing=gap // 2, homogeneous=True)
         # Four fit in a row, the keypad shows all of them
-        preset_buttons = []
+        preset_buttons = {}
         for material, temp in presets(self._config, heater)[:4]:
             button = preset_button(self._gtk, None, material, temp)
             button.connect("clicked", self._preset, heater, material, temp)
-            preset_buttons.append((material, temp, button))
+            preset_buttons[material] = button
             materials.pack_start(button, True, True, 0)
         add(materials, 3.2)
 
@@ -105,7 +105,7 @@ class Panel(HeaterPage):
         self.columns[heater] = {
             "tool": tool, "distances": distances, "speed_label": speed,
             "move": (unload, load), "distance": None, "speed": 5,
-            "presets": preset_buttons, "material": None}
+            "presets": preset_buttons}
         self._set_distance(None, heater, 10)
         self._set_speed(None, heater, 0)
         return column
@@ -129,7 +129,8 @@ class Panel(HeaterPage):
         for heater, column in self.columns.items():
             widgets = self.rows[heater]
             show_heater(self._printer, heater, widgets, self.targets[heater])
-            self._show_material(heater)
+            show_material(self._config, column["presets"],
+                          {heater: self._target(heater)})
             sensor = self._printer.get_stat(
                 "%sfilament_sensor_t%d" % (FILAMENT_SENSOR, column["tool"]))
             if not sensor or not sensor.get("enabled"):
@@ -167,27 +168,11 @@ class Panel(HeaterPage):
     def _preset(self, widget, heater, material, temp):
         if self._blocked():
             return
-        self.columns[heater]["material"] = material
+        tapped[heater] = material
         temp = int(min(temp, max_target(self._printer, heater)))
         self._keep(heater, temp)
         set_target(self._screen, heater, temp)
         self._refresh()
-
-    def _show_material(self, heater):
-        # The preset of the target in the tile; none for another target.
-        # Materials may share a temperature (PLA, FLEX): the tapped one
-        column = self.columns[heater]
-        target = (self._printer.get_stat(heater, "target")
-                  or self.targets[heater])
-        names = [m for m, temp, _b in column["presets"] if temp == target]
-        chosen = (column["material"] if column["material"] in names
-                  else names[0] if names else None)
-        for material, _temp, button in column["presets"]:
-            context = button.get_style_context()
-            if material == chosen:
-                context.add_class("horizontal_togglebuttons_active")
-            else:
-                context.remove_class("horizontal_togglebuttons_active")
 
     # Distance and speed
     def _set_distance(self, widget, heater, distance):

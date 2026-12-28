@@ -34,11 +34,13 @@ released as git tags `vX.Y.Z`.  The update manager shows this version.
 - **New Filament page** in place of the Extrude page, also with a button
   on the home page: both nozzles side by side, each with its heater, the
   material presets, distance, speed (1 to 10 mm/s), Unload and Load.
-  **Hold** moves the filament for as long as the button is held.  Thanks
+  **Hold** moves the filament for as long as the button is held.  The
+  preset of the current target is highlighted.  Thanks
   to @hedgehog-bird (#50, #52) and @yopopt (#50).
 - **Maintenance** submenu in More: Grease (moved from the home page),
-  Nozzle Service, Park Nozzles and Home All.  Pressure Advance has its own entry in
-  More and in the menu of the print page.
+  Nozzle Service, Park Nozzles, Home All and Calibration (which also stays
+  on the home page).  Pressure Advance has its own entry in More and in the
+  menu of the print page.  Thanks to @hedgehog-bird (#52).
 - Fixed a shutdown with "Timer too close" when a print file is chosen in
   the Print Mode dialog of the web interface while the bed or a nozzle
   heats: the file is now checked in a process of its own.  Thanks to
@@ -49,6 +51,9 @@ released as git tags `vX.Y.Z`.  The update manager shows this version.
   sent last.  Files with separate lines for the print and the travel
   acceleration printed the first layer much faster than set in the slicer.
   Thanks to @frango1963 (#55).
+- Fixed "Move out of range" when a print that was stopped close to the
+  highest Z position (for example before its first layer) is resumed
+  after a power loss or an emergency stop.  Thanks to @frango1963 (#58).
 - **Quit** in a calibration now stops a running measurement after the
   current touch, instead of measuring to the end first.  Thanks to
   @hedgehog-bird and @yopopt (#45).

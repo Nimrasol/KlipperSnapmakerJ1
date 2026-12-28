@@ -28,12 +28,12 @@ def macro_gcode(name):
     return "\n".join(lines)
 
 
-def render(name, params, printer):
+def render(name, params, printer, **variables):
     # Klipper's delimiters: {% %} and { }
     env = jinja2.Environment("{%", "%}", "{", "}")
     env.globals["action_respond_info"] = lambda msg: ""
-    out = env.from_string(macro_gcode(name)).render(params=params,
-                                                     printer=printer)
+    out = env.from_string(macro_gcode(name)).render(
+        params=params, printer=printer, **variables)
     return [line for line in out.splitlines()
             if line.strip() and not line.lstrip().startswith("#")]
 
@@ -99,6 +99,27 @@ class M204(unittest.TestCase):
                                      {"P": "2000"}), [500, 500, 2000])
         self.assertEqual(self.accels({"P": "5000", "T": "9000"},
                                      max_accel=3000), [3000])
+
+
+@unittest.skipUnless(jinja2, "Jinja2 not installed")
+class PowerLossRestore(unittest.TestCase):
+    def heights(self, z, offset):
+        printer = {"toolhead": {"axis_maximum": {"z": 205.409}}}
+        lines = render("_SNAPMAKER_POWER_LOSS_RESTORE",
+                       {"X": "10", "Y": "20", "Z": str(z),
+                        "OFFSET_Z": str(offset)}, printer,
+                       soften_height=1., soften_dwell=10, soften_speed=.1)
+        return [round(float(line.split()[1][1:]), 3) for line in lines
+                if line.startswith("G1 Z")]
+
+    def test_comes_from_above(self):
+        self.assertEqual(self.heights(50, .1), [52, 51, 50])
+
+    def test_stays_in_range_at_the_top(self):
+        self.assertEqual(self.heights(205.409, 0), [205.408] * 3)
+        # The offset is added to the moves
+        self.assertEqual(self.heights(205.309, .1), [205.308] * 3)
+        self.assertEqual(self.heights(204, 0), [205.408, 205, 204])
 
 
 @unittest.skipUnless(jinja2, "Jinja2 not installed")

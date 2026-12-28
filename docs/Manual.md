@@ -383,7 +383,8 @@ paused).
   grey when the sensor is off.  The sensors are switched under **More →
   KlipperScreen**.
 - **PLA, ABS, PETG, FLEX:** heats this nozzle to the temperature of the
-  material, which the home page then shows as its target too.
+  material, which the home page then shows as its target too.  The preset of
+  the current target is highlighted.
 - **Distance:** 5, 10, 15 or 25 mm per tap, or **Hold**: the filament
   moves for as long as Unload or Load is held.  After the release it
   runs on for about half a second.
@@ -793,6 +794,8 @@ results are stored without Save Config.
 - **Nozzle Service / Park Nozzles:** move both nozzles in for service
   and back, as **Service** and **Park** on the [home page](#home-page).
 - **Home All:** homes all axes after a confirmation.
+- **Calibration:** opens the calibration menu, as **Calibration** on the
+  home page.
 
 ### Light
 

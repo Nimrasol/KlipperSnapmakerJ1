@@ -21,7 +21,7 @@ implemented, configuration) see [Snapmaker_J1.md](Snapmaker_J1.md).
 - [Printing](#printing)
 - [Temperature](#temperature)
 - [Move](#move)
-- [Extrude and filament](#extrude-and-filament)
+- [Filament](#filament)
 - [Calibration](#calibration)
   - [Heated Bed Leveling](#heated-bed-leveling)
   - [Z Offset Calibration](#z-offset-calibration)
@@ -71,7 +71,7 @@ the current temperatures of the left nozzle (0), the right nozzle (1)
 and the heated bed, and the title of the page; on the home page the
 state of the printer: Ready, Heating (a heater that is on is not hot
 yet), what a button of the home page started while it runs (eg
-Loading T0, Homing, Distributing grease) or Busy (a command from
+Loading T0, Homing) or Busy (a command from
 elsewhere, eg the web interface).  The WLAN symbol shows
 the signal strength: the more bars are orange, the better the signal;
 without a connection the symbol is grey.  Tap it to see the network,
@@ -84,7 +84,7 @@ the signal, the IP address and the address of the
 - **Back:** returns to the previous page.
 - **Circle:** returns to the home page.
 - **Gear** (home page only): opens the menu ([More](#more)), with
-  Temperature and Extrude among its entries.
+  Temperature and Filament among its entries.
 - **Bell:** opens the notifications, for example messages from Klipper.
 
 During a print the action bar also shows the emergency stop.  There is no
@@ -106,7 +106,8 @@ nozzles heat up.  During a print the screen shows the print page
 instead.
 
 **Heaters** (one row each):
-- **Tile** with the name, the nozzle diameter, the current temperature
+- **Tile** with the name, the detected nozzle diameter (none with the
+  [nozzle detection](#nozzle-diameter-check) off), the current temperature
   and below it the target (→ 230°C; while the heater is on the one it
   really heats to, also when a print or the web interface set it).
   Tap it to change the target: the keypad shows the current one in
@@ -117,9 +118,9 @@ instead.
   closes the keypad.
   The page keeps the target, also after a restart: 220°C for the
   nozzles and 60°C for the bed by default.
-- **ON / OFF** (the right end of the tile): switches the heater to its
-  target or off.  A heater that is on has an orange frame around the
-  tile; a new target applies at once.
+- **ON / OFF** (the right end of the tile): shows whether the heater is
+  on; a tap switches it to its target or off.  A heater that is on has
+  a green frame around the tile; a new target applies at once.
 
 **Temperature gauges** (T0, T1, Bed): the arc spans the heater's range
 (0 to its highest target), its colored part is the current
@@ -137,28 +138,30 @@ hot for another run.  **Both** moves both extruders at once; two single
 buttons pressed one after the other run one after the other, as Klipper
 moves one thing at a time.  Loading and unloading move both nozzles to
 the nozzle service position first, so the filament falls on the build
-plate.  Other lengths and speeds: [Extrude](#extrude-and-filament) in
-the menu.
+plate.  Other lengths and speeds: the [Filament](#filament)
+page.
 
-**Controls** (the two switches that turn something off are framed in
-red at the end):
+**Controls** (the last two buttons are green while the motors or a
+heater are on; their text says what a tap does):
 - **Home All:** homes all axes after a confirmation.
 - **Service:** moves both nozzles 75 mm in from their parking
   positions, clear of the parts there and about 200 mm apart, with the
   bed at least 100 mm below them (homing first if needed).  The button
   then reads **Park** and parks them again.  It does not switch any
   heater.
-- **Grease:** distributes fresh grease: after lubricating the rails
-  and lead screws, moves both nozzles, the bed and the Z axis once over their travel
-  (about a minute; down to 10 mm above the build plate).  The build
-  plate has to be empty.  Tap again for another run.
+- **Filament:** opens the [Filament](#filament) page: any length and
+  speed, for each nozzle.  (Grease is under
+  [More → Maintenance](#maintenance).)
 - **Light:** opens the [Light](#light) page: brightness of the case
   light, dimming and the screen.  (Fine Tuning is on the print page and
   in the menu.)
-- **Motors Off:** switches the stepper motors off after a
+- **Motors Off / On:** Off switches the stepper motors off after a
   confirmation, so the nozzles and the bed can be moved by hand.  Home
-  again before the next move.
-- **Heaters Off:** switches all heaters off.
+  again before the next move.  On lets the motors hold the axes in place;
+  it does not home them.
+- **Heaters Off / On:** Off switches all heaters off.  On heats both
+  nozzles and the bed to the targets in their tiles, after a question
+  that lists the temperatures.
 
 **Bottom row:** **Print** (files on the printer), **Move** (home and
 move the axes, switch the active toolhead) and **Calibration** (the J1
@@ -212,6 +215,15 @@ differ, it asks before printing:
 The nozzles are detected by the identification resistor in the hotend.
 The same dialog also appears in Mainsail and Fluidd.
 
+**Nozzle Detection** in **More → KlipperScreen** switches the check
+off, for example for 0.6 or 0.8 mm nozzles screwed onto hotends that
+report 0.4 mm.  Switched off, prints start without the dialog and the
+home page shows no nozzle diameter.  A missing hotend is still
+detected.  The setting is kept after a restart; in the console:
+`SNAPMAKER_NOZZLE_DETECTION ENABLE=0` (or `1`).
+
+<img src="manual/settings-switches.png" width="640">
+
 ### Retraction warning
 
 ![Inappropriate retraction distance](manual/retraction-check.png)
@@ -234,9 +246,9 @@ screen shows a short notice, for example "Filament sensor off on the
 right toolhead - a runout will not pause the print".  It does not ask
 anything: the print starts as usual.  The sensor stays off after a
 restart, so the notice keeps one switched off by mistake from going
-unnoticed.  Switch it on again in the extrude panel (**Left Filament /
-Right Filament**).  In Mainsail and Fluidd the notice appears in the
-console.
+unnoticed.  Switch it on again under **More → KlipperScreen** (**Left
+Filament Sensor / Right Filament Sensor**).  In Mainsail and Fluidd the
+notice appears in the console.
 
 ### Print modes
 
@@ -326,8 +338,8 @@ Check that the print is still on the plate before you resume.
 
 ![Temperature](manual/temperature.png)
 
-- **Heaters:** as on the [home page](#home-page): an orange frame
-  means the heater is on, **ON/OFF** switches it (on to the target the
+- **Heaters:** as on the [home page](#home-page): a green frame
+  means the heater is on, **ON/OFF** shows it and a tap switches it (on to the target the
   home page keeps).  Tap the name of one or more heaters (tinted when
   selected), then tap the temperature to enter one or choose a preset.
   During a print ON/OFF is hidden (no one-tap OFF).
@@ -335,13 +347,13 @@ Check that the print is still on the plate before you resume.
 
   | Preset | Nozzles | Bed |
   | --- | --- | --- |
-  | PLA | 195 °C | 60 °C |
-  | ABS | 220 °C | 90 °C |
-  | PETG | 240 °C | 80 °C |
+  | PLA | 210 °C | 60 °C |
+  | ABS | 250 °C | 90 °C |
+  | PETG | 240 °C | 75 °C |
   | FLEX | 210 °C | 60 °C |
 
-- **Heaters Off:** turns all heaters off; during a print only after a
-  question (the print fails).
+- **Heaters Off / On:** as on the home page.  Off turns all heaters off; during a print only
+  after a question (the print fails).
 
 The nozzles can be set up to 300 °C and the bed up to 100 °C, as on the
 stock firmware.  The PT100 sensors and the heater limits are those of the
@@ -357,27 +369,40 @@ stock firmware.
 - **T0 / T1:** switches the active toolhead.  The other carriage parks.
 - **Gear:** move speeds.
 
-## Extrude and filament
+## Filament
 
-![Extrude](manual/extrude.png)
+![Filament](manual/filament.png)
 
-- **0 / 1:** chooses the nozzle; the buttons show its temperature.
-- **Extrude and Retract:** move the filament by the chosen distance and
-  speed.
-- **Load and Unload:** use the active nozzle at the print temperature
-  (220 °C when it is colder than 170 °C), homing first if needed.
-  Loading feeds at 320 mm/min (stock: 240).  Both
-  nozzles at once: [home page](#home-page).
-- **Left Filament / Right Filament:** switch the filament sensors on or
-  off.  The setting is kept after a restart.  A print that starts with
-  a sensor switched off shows a notice; a runout then does not pause
-  the print.
+One column per nozzle.  Open it with **Filament** on the home page, in
+the menu (More) or in the menu of the print page (while the print is
+paused).
 
-Before loading, unloading, extruding or retracting, the nozzle moves just
-beside its parking wiper, so the filament falls down between the wiper
-and the bed instead of being pressed into the silicone.
+- **Tile:** as on the [home page](#home-page): the current temperature and
+  the target, a tap changes the target, ON / OFF switches the heater.  The
+  small line is the filament sensor: green with filament, red without,
+  grey when the sensor is off.  The sensors are switched under **More →
+  KlipperScreen**.
+- **PLA, ABS, PETG, FLEX:** heats this nozzle to the temperature of the
+  material, which the home page then shows as its target too.
+- **Distance:** 5, 10, 15 or 25 mm per tap, or **Hold**: the filament
+  moves for as long as Unload or Load is held.  After the release it
+  runs on for about half a second.
+- **Speed:** 1 to 10 mm/s.
+- **Unload / Load:** pull the filament back or push it forward, homing
+  first if needed.  They are grey until the nozzle is on and at most 5°C
+  below its target; a tap then says what is missing.
+
+Loading a whole filament at once (60 mm in, 80 mm out) and both nozzles
+together: tap the gauges on the [home page](#home-page).
+
+Before the filament moves, the nozzle goes just beside its parking wiper,
+so the filament falls down between the wiper and the bed instead of being
+pressed into the silicone.  With **Hold** this happens first, too: keep
+the button held until the filament moves.
 
 ### Pressure Advance
+
+In the menu (More) and in the menu of the print page.
 
 ![Pressure advance](manual/pressure-advance.png)
 
@@ -443,12 +468,14 @@ the calibration.
 - **Next** is available once the step is done, for example when the
   heaters are hot, the height is right or the test print has finished.
 - **Quit** (or Back) asks "The current data will not be saved.  Are you
-  sure to quit?" and discards the results of the calibration.
+  sure to quit?" and discards the results of the calibration.  A running
+  measurement stops after its current touch.
 
 **Where the results go.** The results are stored when a calibration
 completes and apply at once: no restart and no Save Config is needed.
-They are kept in `snapmaker_j1_variables.cfg`.  The calibrations measure
-on the bare heated bed, so they ask you to remove the PEI glass plate.
+They are kept in `snapmaker_j1_variables.cfg`.  Most calibrations
+measure on the bare heated bed and ask you to remove the PEI glass plate;
+each one tells you on its first page.
 
 While the bed is above 40 °C, the pages that ask you to handle the glass
 plate show a warning to wait.
@@ -526,7 +553,7 @@ bed; the next leveling on the bare bed undoes it.
    clean.
 4. At the rear center point, place the calibration card or a sheet of
    paper under the left nozzle and lower it until the card has slight
-   resistance.  This point is the reference; it has no wheel.
+   resistance.  This point is the reference; leave the bed as it is there.
 5. At the front left point, turn the left wheel until the card has the
    same resistance.
 6. Same at the front right point with the right wheel.
@@ -540,7 +567,7 @@ toolhead has a thumbwheel that moves its nozzle up and down.
 
 <table>
 <tr><td><img src="manual/cal-menu-z.png" width="420"><br>Assist mode on</td>
-<td><img src="manual/zm-1-prepare.png" width="420"><br>Assist mode off: first page</td></tr>
+<td><img src="manual/cal-menu-z-manual.png" width="420"><br>Assist mode off</td></tr>
 </table>
 
 #### Assisted workflow
@@ -561,11 +588,14 @@ adjustment is mechanical, so nothing needs to be stored.
 #### Manual workflow (calibration card)
 
 <table>
-<tr><td><img src="manual/zm-1-prepare.png" width="420"><br>1. Remove the glass plate and clean both nozzle tips.</td>
+<tr><td><img src="manual/zm-1-prepare.png" width="420"><br>1. Put the build plate on and clean it and both nozzle tips.</td>
 <td><img src="manual/zm-2-card.png" width="420"><br>2. Place the calibration card under the left nozzle.</td></tr>
 <tr><td><img src="manual/zm-3-jog.png" width="420"><br>3. Lower until the card has slight resistance. This sets the Z origin.</td>
 <td><img src="manual/zm-4-right.png" width="420"><br>4. The right nozzle moves to the same point: turn its thumbwheel until the card has the same resistance.</td></tr>
 </table>
+
+This workflow uses no sensors, so it runs with the build plate on and
+takes the height where the print starts.  Level the bed first.
 
 ### XY Offset Calibration
 
@@ -617,7 +647,8 @@ The two example pictures show X 0.0 / Y 0.0 and X -0.3 / Y -0.2.  If a
 value was not 0, run the calibration again until both scales show 0 / 0.
 
 The test print is `gcodes/snapmaker_xy_offset_test.gcode` of this
-repository, sliced for the J1 in OrcaSlicer.
+repository, sliced for the J1 in OrcaSlicer.  It takes about 6
+minutes plus heating; the scales print directly on the glass plate.
 
 ### Offset Calibration Check
 
@@ -689,6 +720,8 @@ Calibrates how much filament a nozzle feeds (`rotation_distance` of its
 extruder).  The extruders differ by a few percent from the default
 (23.091); a slicer's flow setting is per filament, not per extruder.
 
+![Extruder calibration](manual/cal-menu-extruder.png)
+
 - **The page** lists the value of both extruders, each marked "default"
   or "calibrated".
 - **The selector** chooses Left Nozzle or Right Nozzle.
@@ -712,6 +745,13 @@ extruder).  The extruders differ by a few percent from the default
    Again** feeds once more: about 20 mm should be left.  Next switches
    the nozzle off.
 
+<table>
+<tr><td><img src="manual/ext-1-start.png" width="420"><br>Start page: material and temperature</td>
+<td><img src="manual/ext-2-mark.png" width="420"><br>Mark the filament 120 mm above the toolhead</td></tr>
+<tr><td><img src="manual/ext-3-measure.png" width="420"><br>Enter what is left</td>
+<td><img src="manual/ext-4-result.png" width="420"><br>The new value</td></tr>
+</table>
+
 The stored value is used instead of `rotation_distance` in
 `printer.cfg`.
 
@@ -720,7 +760,8 @@ The stored value is used instead of `rotation_distance` in
 ![Build plate](manual/cal-menu-plate.png)
 
 The thickness of the build plate on the heated bed: 5.0 mm for the PEI
-glass plate of the J1.  The calibrations measure the bare bed, and the
+glass plate of the J1.  The calibrations with Assist Mode and the
+manual bed leveling measure the bare bed, and the
 nozzles start printing this much higher.  If you use another build plate,
 set its thickness in 0.1 mm steps and tap **Save**.  It applies at once.
 
@@ -728,17 +769,30 @@ set its thickness in 0.1 mm steps and tap **Save**.  It applies at once.
 
 ![More](manual/more.png)
 
-The entries are arranged in three rows:
+The entries are arranged by topic:
 
-| Row | Entries |
+| Topic | Entries |
 | --- | --- |
-| Printing | Fine Tuning, Limits, Fan, Pause Standby |
-| Settings of the printer | Light, Clock, Network, KlipperScreen |
-| Tools and maintenance | Macros, Console, Update, System |
+| Printing | Temperature, Filament, Fine Tuning, Limits, Pressure Advance, Fan, Pause Standby |
+| Settings and care of the printer | Light, Clock, Network, [Maintenance](#maintenance), KlipperScreen |
+| Tools | Macros, Console, Update, System |
 
 The generic bed level, bed mesh, Z calibrate, input shaper and Save
 Config entries are hidden.  The calibration menu covers them, and its
 results are stored without Save Config.
+
+### Maintenance
+
+![Maintenance](manual/maintenance.png)
+
+- **Grease:** distributes fresh grease: after lubricating the rails
+  and lead screws, moves both nozzles, the bed and the Z axis once over
+  their travel (about a minute; down to 10 mm above the build plate).
+  The build plate has to be empty; a question comes first.  Tap again for
+  another run.
+- **Nozzle Service / Park Nozzles:** move both nozzles in for service
+  and back, as **Service** and **Park** on the [home page](#home-page).
+- **Home All:** homes all axes after a confirmation.
 
 ### Light
 
@@ -842,7 +896,7 @@ clock, the print history and the log files show a wrong time.
 
 | Entry | Content |
 | --- | --- |
-| KlipperScreen | settings of the screen (language, theme) |
+| KlipperScreen | settings of the screen (language, theme), [Nozzle Detection](#nozzle-diameter-check) and the two [filament sensors](#filament-sensor-notice) on or off |
 | Macros | runs Klipper macros |
 | Console | Klipper's g-code console |
 | Update | updates of KlipperSnapmakerJ1, Klipper, Moonraker and KlipperScreen |
@@ -1299,7 +1353,7 @@ the stock firmware stopped them anyway.  Reported to Snapmaker in
 | Printing | IDEX, duplication, mirror and backup mode from the file or chosen on the touch screen or in the browser, with the model moved in X; tool changes with parking; pause and resume with parking, priming and wiping |
 | Print start | nozzle diameter check against the installed nozzles, retraction warning above 2 mm, notice when a filament sensor is off |
 | Filament | motion sensors on both toolheads, runout and change dialog, load and unload beside the wipers |
-| Home page | heaters on/off with kept targets, load and unload (both at once), nozzle service position, homing, grease distribution, motors and heaters off, Print, Move, Calibration |
+| Home page | heaters on/off with kept targets, load and unload (both at once), nozzle service position, homing, Filament page, motors and heaters off, Print, Move, Calibration |
 | Power loss | recovery of the interrupted print, offered on the screen at the next start |
 | Calibration | bed leveling, Z offset, XY offset (assisted and manual), offset check, vibration compensation, PID auto tune, build plate thickness |
 | Results | stored at once, no restart or Save Config |

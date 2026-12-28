@@ -58,7 +58,7 @@ Raspberry Pi, no extra screen, no wiring.
   and control prints, upload files, edit the configuration.
 - **A home page for the daily work.** Heat the nozzles and the bed
   with temperature gauges, load and unload filament (both at once), move
-  the nozzles in for cleaning, distribute fresh grease.
+  the nozzles in for cleaning.
 - **A webcam.** Plug a USB webcam into the USB port of the display module
   and watch the print in Mainsail.
 
@@ -168,6 +168,11 @@ chooses the print mode, and the slicer uploads and starts prints directly.
 Both ways run from a USB stick (FAT32, 2 GB or more) on the touch
 screen, without tools and without opening the printer.  Unpack the zip
 file and copy **its contents** to the top level of the stick.
+
+A backup is not needed for the way back.  If you want one anyway, for
+example on an early J1:
+[full backup before the installation](https://github.com/Nimrasol/KlipperSnapmakerJ1-os/blob/main/docs/INSTALL.md#optional-full-backup-before-the-installation)
+(needs a Linux computer, no opening of the printer).
 
 ### Stock firmware → Klipper
 

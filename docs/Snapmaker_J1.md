@@ -273,7 +273,10 @@ Commands: `SNAPMAKER_QUERY_HARDWARE` reports the detected board revision
 and nozzle types; `SNAPMAKER_FILE_MODE FILENAME=<file>` selects the IDEX
 mode from the file header; `SNAPMAKER_CHECK_NOZZLES FILENAME=<file>`
 compares the nozzle diameters of a file with the installed nozzles and
-reads its retraction distance.  The macro `SNAPMAKER_PRINT_MODE
+reads its retraction distance; `SNAPMAKER_NOZZLE_DETECTION ENABLE=0|1`
+switches that diameter comparison off or on (`snap_j1_nozzle_detection`
+in the save_variables file; status `nozzle_detection` and
+`nozzle_diameters`, none while off).  The missing hotend check stays.  The macro `SNAPMAKER_PRINT_MODE
 [FILENAME=<file>]` offers the print modes of a file for the web interface
 (`action:prompt`), with the checks of `scripts/snapmaker_j1_print_file.py`
 that the print dialog of the touch screen uses too; the KlipperScreen
@@ -479,19 +482,23 @@ the print.  `RESUME` and `SNAPMAKER_POWER_LOSS_RESUME` prime the
 toolheads (at the purge positions beside the wipers, see below, then
 wiping on them) and refuse to continue when an enabled sensor of a printing
 toolhead saw no filament motion (stock: power loss resume).  The
-KlipperScreen add-on shows both sensors with their switch in the
-extrude panel.
+KlipperScreen add-on shows both sensors on its Filament page and their
+switches in the KlipperScreen settings.
 
 When a print pauses for a runout or an `M600` filament change, the
 macros store the toolhead in `_SNAPMAKER_STATE` (`runout_tool`,
 `runout_reason`) and the add-on opens the stock refill dialog instead
-of the extrude panel: unload, insert the filament, heat and feed 100mm
+of the Filament page: unload, insert the filament, heat and feed 100mm
 at 320mm/min (stock 240), then "Continue Printing" (`RESUME`) or load again.
 In duplication and mirror mode the dialog selects the toolhead and only
 that extruder moves.  `LOAD_FILAMENT` and `UNLOAD_FILAMENT [TOOL=<0|1>]
 [TEMP=<°C>] [LENGTH=<mm>] [SPEED=<mm/min>]` use the active toolhead and
-the print temperature by default (220°C below 170°C); they are also
-used by the load/unload buttons of the KlipperScreen extrude panel.
+the print temperature by default (220°C below 170°C); they are for
+the console and slicers.  The Filament page (`extrude.py`, in place of
+KlipperScreen's panel `extrude`) sends `_SNAPMAKER_FILAMENT_POSITION`
+and `_SNAPMAKER_EXTRUDE` instead; while a button is held it queues pieces
+of 0.2s, at most two unanswered (`feed.py`), as Klipper cannot stop a
+queued move.
 Loading feeds at 320mm/min (stock 240, a third more; 600mm/min made
 the extruder skip).
 `SNAPMAKER_LOAD_FILAMENT` / `SNAPMAKER_UNLOAD_FILAMENT` also take
@@ -747,7 +754,7 @@ the bed homes to the Z endstop, and turning the leveling wheels changes
 the nozzle height at that position.  The assisted Z offset calibration
 sets the right nozzle with its thumbwheel only and stores nothing; the
 manual one also takes the Z origin from the left nozzle and the
-calibration card.
+calibration card, on the build plate (stock: on the bare bed).
 
 ### Calibration menu (KlipperScreen)
 
@@ -761,7 +768,7 @@ and the build plate ("With Build Plate"):
 | Entry | Assisted workflow | Manual workflow |
 | --- | --- | --- |
 | Heated Bed Leveling | remove plate, heat, clean nozzles, rear reference, live height bar while turning the front left and front right wheels, restore | checklist, calibration card at the rear point, then the front wheels at the same height; With Build Plate: plate on, left nozzle 220C and bed 60C or its higher target (`SNAPMAKER_CAL_PLATE_HEAT`), clean the left nozzle, the same three points on the hot plate (Z origin shifted by the plate thickness), nothing stored |
-| Z Offset Calibration | remove plate, loosen the right extruder screws, heat, clean, live height bar while turning the right extruder thumbwheel, tighten and restore | checklist, calibration card with the left nozzle (sets the Z origin), then the right nozzle thumbwheel at the same height |
+| Z Offset Calibration | remove plate, loosen the right extruder screws, heat, clean, live height bar while turning the right extruder thumbwheel, tighten and restore | plate on (`SNAPMAKER_CAL_BEGIN THICKNESS=0`), checklist, calibration card with the left nozzle at the rear point (sets the Z origin), then the right nozzle thumbwheel at the same height |
 | XY Offset Calibration | remove plate, heat, clean, automatic probing of the bed center feature, restore | test print of an X and a Y vernier scale, page explaining how to read them, entering the two values (0.1mm steps, -1.0 to +1.0) |
 | Offset Calibration Check | plate check, load filament (material, nozzle and bed temperature), check print, Z and XY evaluation pages | - |
 | Vibration Compensation | plate check, load filament, test print with 80/65/50/35Hz areas, choice per axis | - |
@@ -777,6 +784,9 @@ reach Y251).  It is the dual
 extruder vernier model "Offset_X_Y_dual_extruder" (remix with + and -
 rows, 0.1mm per line), sliced for the J1 in OrcaSlicer with the left
 extruder for part 1 (frame) and the right extruder for part 2 (combs).
+The base plate of the model (the first two layers) is cut out of the
+G-code, so the scales print directly on the bed.  Each nozzle first draws two
+skirt loops around them.
 On each scale the + row has comb teeth 0.1mm closer than the frame and
 the - row 0.1mm wider, so the line where both meet tells how far the
 right nozzle prints off: line k of the + row +0.1k mm (to the right or
@@ -891,13 +901,16 @@ KlipperScreen loads the panel `main_menu` (also under its former name
 `snapmaker_service`).  Three parts of fixed width (heaters, filament,
 controls) and below them Print, Move and Calibration; a gear button in
 the action bar (home page only) opens the More menu, which gets
-Temperature and Extrude (`snapmaker_j1.conf`), and the title bar of
+Temperature, Filament, Pressure Advance and the Maintenance submenu
+(`snapmaker_j1.conf`), and the title bar of
 the home page hides its heaters and empties its title (WLAN and clock
 stay on the right).  The page sets heater
 targets with `SET_HEATER_TEMPERATURE`, which does not block Klipper as
 `M109` does; the targets it shows are kept in the add-on settings
-(`service_targets`); the nozzle diameter comes from `nozzle_diameter`
-of the extruder sections.  Motors Off sends `M18` after the
+(`service_targets`); the nozzle diameter is the detected one
+(`nozzle_diameters` of `snapmaker_j1`).  Motors and Heaters switch on
+and off and are green while on (`stepper_enable`, heater targets);
+Motors On sends `SET_STEPPER_ENABLE` for the axes, Motors Off sends `M18` after the
 confirmation of KlipperScreen's move page; Light opens the light page.
 Load and Unload are enabled 5°C below the target and call the load
 macros with `SERVICE=1`; `SNAPMAKER_NOZZLE_SERVICE` moves both nozzles
@@ -996,7 +1009,7 @@ XY test print was converted the same way.
 The same workflows are available as macros without the touch screen:
 `SNAPMAKER_CALIBRATE_Z [POINT=]`, `SNAPMAKER_BED_LEVEL`,
 `SNAPMAKER_CALIBRATE_NOZZLE_HEIGHT` and `SNAPMAKER_CALIBRATE_XY`.  The
-individual steps are `SNAPMAKER_CAL_BEGIN`, `SNAPMAKER_CAL_HEAT
+individual steps are `SNAPMAKER_CAL_BEGIN [THICKNESS=]`, `SNAPMAKER_CAL_HEAT
 [WAIT=1]`, `SNAPMAKER_CAL_CLEAN_POSITION`, `SNAPMAKER_CAL_MOVE POINT=
 [TOOL=] [Z=] [KEEP_Z=1]`, `SNAPMAKER_CAL_JOG DISTANCE=`,
 `SNAPMAKER_CAL_DATUM POINT= [ORIGIN=0]`, `SNAPMAKER_CAL_HEIGHT POINT=
@@ -1016,11 +1029,15 @@ measures in the shifted frame and adds what remains; the stored
 Y 0 lies before the endstop).  A G-code move inside the configured range
 that only the shift put out of reach goes to the nearest reachable
 position instead of failing (a G-code move transform, like the bed
-mesh); moves outside the configured range still fail.
+mesh); moves outside the configured range still fail.  The Y offset of
+the right nozzle (`snap_j1_t1_offset_y`) counts in the same way while it
+prints.
 
 `SNAPMAKER_CAL_DATUM` also sets the Z origin (bed reference plus plate
 thickness) unless `ORIGIN=0` is given; like the stock firmware, the bed
 leveling stores it and the nozzle height calibration does not.
+The Klipper endpoint `snapmaker_j1/cal_abort` (Quit on the touch screen)
+stops a running measurement before its next touch and ends the session.
 During a calibration session the Z range reaches 10mm below
 position_min, so the touches find the bed even when a stored Z origin
 is several millimetres wrong (eg after a manual Z calibration with a
@@ -1078,7 +1095,7 @@ values).
 The macros accept the Snapmaker and Marlin commands found in J1 slicer
 profiles and the display's calibration prints: `T0`/`T1`, `M104`/`M109`
 with `T`, `M190 R`, `M106`/`M107` with `P`, `M201`, `M203`, `M204`
-(limited by the noise mode), `M205 V`, `M355`, `M412`, `M593`, `M600`, `M605
+(limited by the noise mode; the lower of the last `P` and `T` counts), `M205 V`, `M355`, `M412`, `M593`, `M600`, `M605
 S0-S4`, `M900`, `M906` (with `I1` for X2), `M1999`, `M2000 S111/S113/
 S200/S6/S7` and `G1029` (reports the replacement commands).
 

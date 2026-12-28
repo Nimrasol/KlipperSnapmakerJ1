@@ -20,6 +20,54 @@ released as git tags `vX.Y.Z`.  The update manager shows this version.
   switched off shows a notice on the touch screen and in the console, so
   a sensor turned off by mistake does not go unnoticed.  The print starts
   as before.  Thanks to @jacob3141 (#34).
+- **Nozzle Detection switch** in More → KlipperScreen: off for nozzles
+  of another size than the hotend reports (for example 0.6 mm on a
+  0.4 mm hotend).  Prints then start without the nozzle diameter
+  dialog, and the home page shows no diameter.  With the detection on,
+  the home page now shows the detected diameter instead of the one of
+  `printer.cfg`.  Thanks to @Googliola (#42).
+- **Same material temperatures everywhere:** the presets of the
+  Temperature page and the keypad now match the calibration: PLA 210 °C
+  (was 195), ABS 250 °C (was 220), PETG with 75 °C for the bed (was 80).
+- **Filament sensor switches** in More → KlipperScreen: the left and the
+  right filament sensor on or off.
+- **New Filament page** in place of the Extrude page, also with a button
+  on the home page: both nozzles side by side, each with its heater, the
+  material presets, distance, speed (1 to 10 mm/s), Unload and Load.
+  **Hold** moves the filament for as long as the button is held.  Thanks
+  to @hedgehog-bird (#50, #52) and @yopopt (#50).
+- **Maintenance** submenu in More: Grease (moved from the home page),
+  Nozzle Service, Park Nozzles and Home All.  Pressure Advance has its own entry in
+  More and in the menu of the print page.
+- Fixed a shutdown with "Timer too close" when a print file is chosen in
+  the Print Mode dialog of the web interface while the bed or a nozzle
+  heats: the file is now checked in a process of its own.  Thanks to
+  @obertini78 (#43).
+- Fixed "Move out of range" at Y0 with the right nozzle, on printers where
+  its Y offset is negative.  Thanks to @frango1963 (#54).
+- Fixed `M204` with only `P` or only `T`: the other value stays as it was
+  sent last.  Files with separate lines for the print and the travel
+  acceleration printed the first layer much faster than set in the slicer.
+  Thanks to @frango1963 (#55).
+- **Quit** in a calibration now stops a running measurement after the
+  current touch, instead of measuring to the end first.  Thanks to
+  @hedgehog-bird and @yopopt (#45).
+- **Z Offset Calibration by hand on the build plate:** with Assist Mode
+  off the plate stays on.  The card measures where the print starts, so
+  the plate thickness setting no longer affects the result.  Thanks to
+  @hedgehog-bird (#51).
+- **Motors** and **Heaters** on the home page switch on and off: green
+  with "Off" while they are on, and like the other buttons with "On"
+  while they are off.  They were always red, which looked like a state.
+  Heaters On heats to the targets of the tiles, after a question.
+  **ON / OFF** in the heater tiles now shows the state of the heater,
+  instead of what a tap does, and the frame of a heater that is on is
+  green instead of orange.
+  Thanks to @hedgehog-bird and @yopopt (#49).
+- **Shorter XY test print** in the manual XY calibration: about 6
+  instead of 12 minutes, without the base plate under the scales.  The
+  question before saving a Z offset is shorter and says that a new Z
+  calibration replaces it.  Thanks to @hedgehog-bird (#53).
 - **Klipper v0.14.0-17** (was v0.14.0-1): clean-up of the motion code
   and of the web interface status updates, `PROBE_ACCURACY` in its own
   module.  The main controller firmware stays as it is (no Update

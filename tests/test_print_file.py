@@ -1,6 +1,9 @@
 # Tests of scripts/snapmaker_j1_print_file.py: python -m unittest discover tests
 import importlib.util
+import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -60,6 +63,16 @@ class PrintFileTest(unittest.TestCase):
                 self.assertEqual(info["mode"], "FULL_CONTROL")
                 # The filament profile wins, else the printer profile
                 self.assertEqual(info["retraction"], [1.5, 0.8])
+
+    def test_analyze_as_process(self):
+        # As Klipper runs it (SNAPMAKER_PRINT_MODE)
+        path = self.write(FILE, "Würfel 1.gcode")
+        info = json.loads(subprocess.check_output(
+            [sys.executable, pf.__file__, path]))
+        self.assertEqual(info.pop("tools"), [0])
+        expected = pf.analyze(path)
+        del expected["tools"]
+        self.assertEqual(info, expected)
 
     def test_quick_check(self):
         info = pf.quick_check(self.write(FILE))

@@ -5,7 +5,7 @@
 # Copyright (C) 2026  Nimrasol
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
-import os, logging, threading, importlib.util, subprocess
+import os, sys, json, logging, threading, importlib.util, subprocess
 from . import heaters, pid_calibrate
 
 ADC_REPORT_TIME = 0.500
@@ -21,6 +21,9 @@ FILE_TAIL_SIZE = 128 * 1024
 # PID gains of a heater from PID_CALIBRATE (save_variables), used instead
 # of those in printer.cfg
 PID_VARIABLE = 'snap_j1_pid_%s'
+# False: the nozzle detection is switched off (other nozzles screwed onto
+# a hotend than its identification resistor reports); unset: on
+NOZZLE_DETECTION_VARIABLE = 'snap_j1_nozzle_detection'
 # Calibrated rotation_distance of an extruder (save_variables), used
 # instead of the one in printer.cfg
 ROTATION_VARIABLE = 'snap_j1_rotation_distance_%s'
@@ -229,6 +232,9 @@ class SnapmakerJ1:
             'SNAPMAKER_CHECK_NOZZLES', self.cmd_SNAPMAKER_CHECK_NOZZLES,
             desc=self.cmd_SNAPMAKER_CHECK_NOZZLES_help)
         self.gcode.register_command(
+            'SNAPMAKER_NOZZLE_DETECTION', self.cmd_SNAPMAKER_NOZZLE_DETECTION,
+            desc=self.cmd_SNAPMAKER_NOZZLE_DETECTION_help)
+        self.gcode.register_command(
             'SNAPMAKER_PID_RESET', self.cmd_SNAPMAKER_PID_RESET,
             desc=self.cmd_SNAPMAKER_PID_RESET_help)
         for name in ('CALIBRATE', 'RESET'):
@@ -349,6 +355,21 @@ class SnapmakerJ1:
                 info.update({'material': material, 'diameter': diameter})
                 break
         return info
+    def _nozzle_detection(self):
+        svv = self.printer.lookup_object('save_variables', None)
+        variables = svv.allVariables if svv is not None else {}
+        return variables.get(NOZZLE_DETECTION_VARIABLE) is not False
+    cmd_SNAPMAKER_NOZZLE_DETECTION_help = (
+        "Nozzle diameter detection on or off (ENABLE=1|0)")
+    def cmd_SNAPMAKER_NOZZLE_DETECTION(self, gcmd):
+        enable = gcmd.get_int('ENABLE', None, minval=0, maxval=1)
+        if enable is not None:
+            self.gcode.run_script_from_command(
+                "SAVE_VARIABLE VARIABLE=%s VALUE=%s" % (
+                    NOZZLE_DETECTION_VARIABLE, "None" if enable else "False"))
+            os.sync()
+        gcmd.respond_info("Nozzle detection %s" % (
+            "on" if self._nozzle_detection() else "off"))
     def _missing_nozzles(self):
         # The identification resistor reads out of range without a hotend
         # (stock: "nozzle loss", heating of the nozzle is blocked)
@@ -674,6 +695,11 @@ class SnapmakerJ1:
                 'nozzle_t0': self._nozzle_info(0),
                 'nozzle_t1': self._nozzle_info(1),
                 'nozzle_check': dict(self.nozzle_check),
+                'nozzle_detection': self._nozzle_detection(),
+                # For the touch screen: none shown with the detection off
+                'nozzle_diameters': [
+                    self._nozzle_info(i)['diameter']
+                    if self._nozzle_detection() else None for i in range(2)],
                 'bed_feedback': self.bed_feedback_state,
                 'pid': self._pid_status(eventtime),
                 'rotation_distance': self._rotation_status()}
@@ -768,7 +794,8 @@ class SnapmakerJ1:
         machine = [self._nozzle_info(i)['diameter'] for i in range(2)]
         mismatch = False
         for i in range(2):
-            if file_diameters[i] is None:
+            # Detection off: the installed nozzles are not known
+            if file_diameters[i] is None or not self._nozzle_detection():
                 continue
             if (machine[i] is None
                 or abs(machine[i] - file_diameters[i]) > NOZZLE_TOLERANCE):
@@ -925,7 +952,11 @@ class SnapmakerJ1:
                 "prompt_footer_button Cancel|_SNAPMAKER_PRINT_MODE_CANCEL",
                 "prompt_show"]
             self._pm_prompt(lines)
-        self._pm_thread(lambda: pf.analyze(path), done)
+        # In its own process: the regular expressions hold the GIL, and the
+        # heater updates would reach the main controller too late ("Timer
+        # too close")
+        self._pm_thread(lambda: json.loads(subprocess.check_output(
+            [sys.executable, PRINT_FILE, path])), done)
     def cmd_SNAPMAKER_PRINT_MODE_CANCEL(self, gcmd):
         self.pm['info'] = None
         self._pm_prompt(["prompt_end"])

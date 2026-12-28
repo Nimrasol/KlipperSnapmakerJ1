@@ -65,6 +65,43 @@ class CalTemp(unittest.TestCase):
 
 
 @unittest.skipUnless(jinja2, "Jinja2 not installed")
+class CalBegin(unittest.TestCase):
+    def test_thickness_goes_to_the_session(self):
+        printer = {"toolhead": {"homed_axes": "xyz"}}
+        self.assertEqual(render("SNAPMAKER_CAL_BEGIN", {}, printer)[-1],
+                         "SNAPMAKER_CAL_START")
+        self.assertEqual(render("SNAPMAKER_CAL_BEGIN", {"THICKNESS": "0"},
+                                printer)[-1],
+                         "SNAPMAKER_CAL_START THICKNESS=0")
+
+
+@unittest.skipUnless(jinja2, "Jinja2 not installed")
+class M204(unittest.TestCase):
+    def accels(self, *lines, max_accel=8000):
+        state = {"max_accel": max_accel, "accel_p": 0, "accel_t": 0}
+        out = []
+        for params in lines:
+            for line in render("M204", params,
+                               {"gcode_macro _SNAPMAKER_STATE": state}):
+                if line.startswith("M204.1 S"):
+                    out.append(float(line[8:]))
+                else:
+                    name, value = line.split("VARIABLE=")[1].split(" VALUE=")
+                    state[name] = float(value)
+        return out
+
+    def test_p_and_t_in_separate_lines(self):
+        self.assertEqual(self.accels({"P": "500"}, {"T": "10000"},
+                                     {"P": "6000"}), [500, 500, 6000])
+
+    def test_s_sets_both_and_the_noise_mode_limits(self):
+        self.assertEqual(self.accels({"S": "500"}, {"T": "10000"},
+                                     {"P": "2000"}), [500, 500, 2000])
+        self.assertEqual(self.accels({"P": "5000", "T": "9000"},
+                                     max_accel=3000), [3000])
+
+
+@unittest.skipUnless(jinja2, "Jinja2 not installed")
 class CalMaterial(unittest.TestCase):
     def material(self, **params):
         return render("SNAPMAKER_CAL_MATERIAL", params, {})[:2]

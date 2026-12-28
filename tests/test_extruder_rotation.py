@@ -138,3 +138,27 @@ class Commands(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NozzleDetection(unittest.TestCase):
+    # A file sliced for 0.6 mm on hotends that report 0.4 mm
+    def check(self, variables):
+        j = load(variables, {})
+        j._nozzle_info = lambda i: {'diameter': 0.4}
+        j._read_file = lambda f: (["; nozzle_0_diameter(mm): 0.6"], [])
+        j.printer.objects['virtual_sdcard'] = types.SimpleNamespace(
+            sdcard_dirname="/nonexistent")
+        with mock.patch.object(j1.pf, "quick_check",
+                               return_value={'retraction': [None, None]}):
+            j.cmd_SNAPMAKER_CHECK_NOZZLES(GCmd(FILENAME="a.gcode"))
+        return j
+
+    def test_detection_on_asks(self):
+        j = self.check({})
+        self.assertTrue(j._nozzle_detection())
+        self.assertTrue(j.nozzle_check['mismatch'])
+
+    def test_detection_off_skips_the_check(self):
+        j = self.check({'snap_j1_nozzle_detection': False})
+        self.assertFalse(j._nozzle_detection())
+        self.assertFalse(j.nozzle_check['mismatch'])

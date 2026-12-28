@@ -30,6 +30,7 @@ HEIGHT_VALID_RANGE = 0.08
 LIVE_RETRACT = 2.
 # Thickest build plate SNAPMAKER_SET_PLATE_THICKNESS accepts (mm)
 MAX_PLATE_THICKNESS = 10.
+CAL_ABORTED = "Calibration cancelled"
 # Z offset saved during a print, stored when the print ends
 PENDING_Z_VARIABLE = 'snap_j1_pending_z_offset'
 # Extra Z travel below position_min during a calibration session, so the
@@ -373,7 +374,9 @@ class NozzleSwitch:
 # max_center_offset.  A move inside the configured range that only the
 # shift put out of reach (G1 Y0 with a negative Y shift, as in the start
 # G-code of the slicer profiles) goes to the nearest reachable position
-# instead of failing; moves outside the configured range still fail.
+# instead of failing; moves outside the configured range still fail.  The
+# Y offset of the right nozzle (a G-code offset of the tool change) moves
+# its targets in the same way.
 class FrameClamp:
     def __init__(self, probe, kin, next_transform):
         self.probe = probe
@@ -386,6 +389,8 @@ class FrameClamp:
         for axis in (0, 1):
             low, high = self.kin.limits[axis]
             shift = self.probe.frame_shift[axis]
+            if axis == 1:
+                shift += self.probe.active_y_offset()
             if low > high:
                 continue
             if shift < 0. and low + shift - 1e-6 <= pos[axis] < low:
@@ -474,8 +479,12 @@ class SnapmakerJ1Probe:
         self.cmd_helper = probe.ProbeCommandHelper(config, self,
                                                    self._query_endstop)
         self.printer.add_object('probe', self)
-        # Calibration session
+        # Calibration session; Quit on the touch screen cancels a running
+        # measurement through the API, as the measurement holds the g-code
+        # queue
         self._reset_calibration()
+        self.printer.lookup_object('webhooks').register_endpoint(
+            'snapmaker_j1/cal_abort', self._handle_cal_abort)
         gcode = self.printer.lookup_object('gcode')
         for cmd in ['PROBE_XY_CENTER', 'Z_ENDSTOP_ADJUST', 'QUERY_STALLGUARD',
                     'STALLGUARD_TEST', 'SET_PLATE_THICKNESS',
@@ -632,6 +641,13 @@ class SnapmakerJ1Probe:
         kin.axes_min = type(kin.axes_min)(axes_min)
         kin.axes_max = type(kin.axes_max)(axes_max)
         self.frame_shift = list(shift)
+    def active_y_offset(self):
+        # The calibrated Y offset while the right nozzle prints alone
+        extruder = self.printer.lookup_object('toolhead').get_extruder()
+        svv = self.printer.lookup_object('save_variables', None)
+        if extruder.get_name() != 'extruder1' or svv is None:
+            return 0.
+        return svv.allVariables.get('snap_j1_t1_offset_y', 0.)
     def _install_frame_clamp(self):
         # At connect, after bed_mesh registered its transform in its init
         gcode_move = self.printer.lookup_object('gcode_move')
@@ -665,6 +681,9 @@ class SnapmakerJ1Probe:
         self._travel(list(xy), self.travel_speed)
         if z is not None:
             toolhead.manual_move([None, None, z], lift_speed)
+    def _handle_cal_abort(self, web_request):
+        if self.cal_active:
+            self.cal_abort = True
     # Calibration touches
     def _limited_target(self, axis, direction, distance):
         toolhead = self.printer.lookup_object('toolhead')
@@ -690,6 +709,9 @@ class SnapmakerJ1Probe:
     def _touch(self, axis, direction, distance, speed, guarded=False):
         # Stock probe(): approach until the switch closes, then move back
         # until it opens.  Returns the opening position on the axis.
+        if self.cal_abort:
+            # Between two touches: the nozzle is clear of the bed
+            raise self.printer.command_error(CAL_ABORTED)
         toolhead = self.printer.lookup_object('toolhead')
         phoming = self.printer.lookup_object('homing')
         endstop = self._switch().mcu_endstop
@@ -1212,17 +1234,20 @@ class SnapmakerJ1Probe:
                 return func(gcmd)
             try:
                 func(gcmd)
-            except self.printer.command_error:
+            except self.printer.command_error as e:
                 self._reset_calibration()
                 self._set_power(False)
                 self.printer.lookup_object('gcode').run_script_from_command(
                     "TURN_OFF_HEATERS")
-                raise
+                if str(e) != CAL_ABORTED:
+                    raise
+                # Stopped on request, not an error
+                gcmd.respond_info(CAL_ABORTED)
         return cmd
     def _reset_calibration(self):
         if getattr(self, 'cal_active', False):
             self._session_z_limits(False)
-        self.cal_active = False
+        self.cal_active = self.cal_abort = False
         self.datum = self.height_difference = None
         self.pending_z = self.pending_t1 = self.pending_center = None
         self.plate_thickness = 0.
@@ -1294,7 +1319,8 @@ class SnapmakerJ1Probe:
         self._check_session()
         toolhead = self.printer.lookup_object('toolhead')
         # The nozzle is on the bare bed; the print surface is the bed
-        # surface plus the plate thickness (as SNAPMAKER_CAL_DATUM)
+        # surface plus the plate thickness (as SNAPMAKER_CAL_DATUM), or on
+        # the build plate in a session with THICKNESS=0
         z = toolhead.get_position()[2]
         self.pending_z = z + self.plate_thickness
         gcmd.respond_info("New Z origin: bed at Z=%.3f + plate %.2f mm"

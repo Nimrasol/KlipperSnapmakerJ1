@@ -6,8 +6,9 @@
 #
 # Used by the print dialog of the touch screen (klipperscreen/snapmaker_j1/
 # print_mode.py) and by SNAPMAKER_PRINT_MODE of Klipper (klippy/extras/
-# snapmaker_j1.py); both load it by its path.  Plain Python, no Klipper or
-# GTK imports.
+# snapmaker_j1.py); both load it by its path.  Klipper runs analyze() as a
+# process: snapmaker_j1_print_file.py <file> prints its result as JSON.
+# Plain Python, no Klipper or GTK imports.
 #
 # As the stock display (Snapmaker-J1-Screen-App, BrowseFileDetailViewModel):
 # every file can print in the four IDEX modes; a mode other than the
@@ -28,8 +29,10 @@
 # without a layer mark moves as a whole, purge line included (as stock).
 # The printer side is SDCARD_PRINT_FILE MODE= X_OFFSET=
 # (snapmaker-j1-macros.cfg).
+import json
 import os
 import re
+import sys
 
 # Translation of the reasons check_mode() gives (KlipperScreen sets it)
 _t = str
@@ -381,3 +384,8 @@ def short_name(name, width=30):
         keep = (width - 1) // 2
         base = base[:keep] + "\u2026" + base[-(width - 1 - keep):]
     return base
+
+
+if __name__ == "__main__":
+    # default=list: the set of the tools
+    print(json.dumps(analyze(sys.argv[1]), default=list))

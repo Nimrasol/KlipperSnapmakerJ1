@@ -112,13 +112,14 @@ class FrameShift(unittest.TestCase):
 
 
 class Clamp(unittest.TestCase):
-    def moved(self, shift, target):
+    def moved(self, shift, target, t1_offset=0.):
         sent = []
         nxt = types.SimpleNamespace(move=lambda pos, speed: sent.append(pos))
         # Y frame shifted by shift: the reachable range is 0..202 - shift
         kin = types.SimpleNamespace(limits=[(-13., 324.), (-shift, 202. - shift),
                                             (0., 200.)])
-        probe = types.SimpleNamespace(frame_shift=[0., shift])
+        probe = types.SimpleNamespace(
+            frame_shift=[0., shift], active_y_offset=lambda: t1_offset)
         j1probe.FrameClamp(probe, kin, nxt).move([10., target, 5., 0.], 50.)
         return sent[0][1]
 
@@ -128,11 +129,63 @@ class Clamp(unittest.TestCase):
     def test_y_max_with_a_positive_shift_goes_to_the_limit(self):
         self.assertAlmostEqual(self.moved(0.8, 202.), 201.2)
 
+    def test_y0_of_the_right_nozzle(self):
+        # Y0 arrives with its Y offset added (#54: 240.000 -0.223)
+        self.assertAlmostEqual(self.moved(-1.3833, -.2229, -.2229), 1.3833)
+        self.assertAlmostEqual(self.moved(0., -.2229, -.2229), 0.)
+        self.assertAlmostEqual(self.moved(0., 202.3, .3), 202.)
+        self.assertEqual(self.moved(-1.3833, -.5, -.2229), -.5)
+
+    def test_offset_only_of_the_right_nozzle(self):
+        p = make_probe({"snap_j1_t1_offset_y": -.2229})
+        for name, offset in (("extruder", 0.), ("extruder1", -.2229)):
+            p.printer.get_extruder = lambda: types.SimpleNamespace(
+                get_name=lambda: name)
+            self.assertEqual(p.active_y_offset(), offset)
+
     def test_reachable_and_far_out_moves_stay(self):
         self.assertEqual(self.moved(-1.11, 50.), 50.)
         # Outside the configured range: still an error later
         self.assertEqual(self.moved(-1.11, -0.5), -0.5)
         self.assertEqual(self.moved(0.8, -0.5), -0.5)
+
+
+class CalAbort(unittest.TestCase):
+    class Error(Exception):
+        pass
+
+    def run_touch(self, abort):
+        p = make_probe({})
+        p.printer.command_error = self.Error
+        p._session_z_limits = lambda extended: None
+        p._set_power = lambda on: None
+        p._reset_calibration()
+        p.cal_active = True
+        if abort:
+            p._handle_cal_abort(None)
+        said = []
+        def touch(gcmd):
+            if not p.cal_abort:
+                raise self.Error("No nozzle contact")
+            p._touch(2, -1., 1., 1.)
+        p._ending_session_on_error(touch)(
+            types.SimpleNamespace(respond_info=said.append))
+        self.assertFalse(p.cal_active or p.cal_abort)
+        self.assertEqual(p.printer.scripts, ["TURN_OFF_HEATERS"])
+        return said
+
+    def test_quit_stops_before_the_next_touch(self):
+        self.assertEqual(self.run_touch(True), ["Calibration cancelled"])
+
+    def test_other_errors_are_still_reported(self):
+        with self.assertRaises(self.Error):
+            self.run_touch(False)
+
+    def test_ignored_without_a_session(self):
+        p = make_probe({})
+        p._reset_calibration()
+        p._handle_cal_abort(None)
+        self.assertFalse(p.cal_abort)
 
 
 if __name__ == "__main__":

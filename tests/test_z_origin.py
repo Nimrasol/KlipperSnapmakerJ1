@@ -102,6 +102,12 @@ class ZOrigin(unittest.TestCase):
         self.assertAlmostEqual(p.printer.lookup_object("toolhead").pos[2],
                                -5.0)
 
+    def test_manual_card_on_build_plate(self):
+        # THICKNESS=0: the card height on the plate itself becomes Z 0
+        p = make_probe(0.2, plate=0.)
+        p.cmd_SNAPMAKER_CAL_SET_ORIGIN(Gcmd())
+        self.assertAlmostEqual(p.pending_z, 0.2)
+
     def test_saved_z_offset_moves_origin_up(self):
         # A Z offset of +0.05 (nozzle higher) stored as origin: the endstop
         # comes 0.05 closer, so Z 0 is 0.05 higher

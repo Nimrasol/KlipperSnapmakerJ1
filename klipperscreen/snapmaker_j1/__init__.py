@@ -17,9 +17,9 @@ from ks_includes.KlippyGtk import find_widget
 from ks_includes.printer import Printer
 from ks_includes.screen_panel import ScreenPanel
 
-from . import (calibration, chooser, datetime_panel, filament, hostname,
-               light, mcu_update, pause, print_mode, service, stock, style,
-               update_channel, update_notice, web_panel, webcam, wifi)
+from . import (calibration, chooser, datetime_panel, extrude, filament,
+               hostname, light, mcu_update, pause, print_mode, service,
+               stock, style, update_channel, update_notice, web_panel, webcam, wifi)
 
 # Install as KlipperScreen/addons/snapmaker_j1 (enable_addons: True) and
 # add a menu entry with "panel: snapmaker_calibration".
@@ -35,12 +35,12 @@ STOCK_PANEL = "snapmaker_stock"
 MENU_ORDER = {
     # Printing, settings of the printer, tools and maintenance
     # The home page shows Print, Move and Calibration; Temperature (the
-    # presets) and Extrude (any length) are here
+    # presets) and Filament (any length) are here
     ("__main", "more"): ("temperature", "extrude", "fine_tune", "limits",
-                         "fan", "snapmaker_pause",
+                         "pressure_advance", "fan", "snapmaker_pause",
                          "snapmaker_light", "snapmaker_datetime",
-                         "snapmaker_network", "settings",
-                         "macros", "console", "updater", "system"),
+                         "snapmaker_network", "snapmaker_maintenance",
+                         "settings", "macros", "console", "updater", "system"),
 }
 THEME = "snapmaker-j1"
 # Klipper object names that KlipperScreen would show as "Extruder" and
@@ -52,8 +52,6 @@ NAMES = {"extruder": "Left Nozzle", "extruder1": "Right Nozzle",
 STATE_MACRO = "gcode_macro _SNAPMAKER_STATE"
 # Electronics fan (temperature_fan, hidden elsewhere by its underscore)
 BOARD_FAN = "temperature_fan _board_fan"
-# KlipperScreen lists only Klipper's own filament sensor types
-FILAMENT_SENSOR = "snapmaker_j1_filament_sensor "
 # Display backlight (KlipperSnapmakerJ1-os lets the group video switch it)
 BACKLIGHT_DIR = "/sys/class/backlight"
 BL_POWER_ON, BL_POWER_OFF = "0", "4"
@@ -104,6 +102,9 @@ def init(screen):
             return light
         if panel == STOCK_PANEL:
             return stock
+        # The Filament page replaces KlipperScreen's extrude panel
+        if panel == "extrude":
+            return extrude
         # The home page replaces KlipperScreen's main menu (its old name
         # snapmaker_service still opens it)
         if panel in (service.PANEL, "main_menu"):
@@ -123,8 +124,6 @@ def init(screen):
             _patch_settings_options(module.Panel)
         elif panel == "system":
             _patch_system(screen, module.Panel)
-        elif panel == "extrude":
-            _patch_extrude(module.Panel)
         elif panel == "fine_tune":
             _patch_fine_tune(module.Panel)
         elif panel == "updater":
@@ -292,7 +291,7 @@ def init(screen):
     if not getattr(update_temp, "snapmaker_j1", False):
         def _update_temp(self, dev, temp, target, power, *args, **kwargs):
             update_temp(self, dev, temp, target, power, *args, **kwargs)
-            if not _temp_invalid(self._printer, dev, temp):
+            if not service.temp_invalid(self._printer, dev, temp):
                 return
             widget = self.labels.get(dev)
             if widget is None and dev in self.devices:
@@ -309,8 +308,9 @@ def init(screen):
         result = process_memory(action, data)
         if action == "notify_status_update" and screen.printer is not None:
             for dev, label in base_panel.titlebar_labels.items():
-                if _temp_invalid(screen.printer, dev,
-                                 screen.printer.get_stat(dev, "temperature")):
+                if service.temp_invalid(
+                        screen.printer, dev,
+                        screen.printer.get_stat(dev, "temperature")):
                     label.set_label(_("N/A"))
         return result
 
@@ -324,14 +324,14 @@ def init(screen):
 
     ScreenPanel.prettify = staticmethod(_prettify)
 
-    # The analog filament sensors in the extrude panel (status and on/off
-    # switch; the module stores the switch state)
+    # The analog filament sensors (KlipperScreen lists only Klipper's own
+    # types; the module stores the switch state)
     get_filament_sensors = Printer.get_filament_sensors
     if not getattr(get_filament_sensors, "snapmaker_j1", False):
         def _get_filament_sensors(self):
             if self.sensors is None:
                 get_filament_sensors(self).extend(
-                    self.get_config_section_list(FILAMENT_SENSOR))
+                    self.get_config_section_list(extrude.FILAMENT_SENSOR))
             return self.sensors
 
         _get_filament_sensors.snapmaker_j1 = True
@@ -385,16 +385,6 @@ def init(screen):
     screen.snapmaker_update_notice = update_notice.UpdateNotice(screen)
     screen.snapmaker_addon_reload = update_notice.AddonReload(screen)
     logging.info("Snapmaker J1 add-on: calibration panel '%s'", PANEL)
-
-
-def _temp_invalid(printer, dev, temp):
-    if not temp or printer is None:
-        return False
-    section = printer.get_config_section(dev) or {}
-    try:
-        return temp > float(section.get("max_temp"))
-    except (TypeError, ValueError):
-        return False
 
 
 def _shutdown_page(screen, panel):
@@ -599,7 +589,12 @@ def _patch_subscription():
         objects = updates.get("objects") if isinstance(updates, dict) \
             else None
         if isinstance(objects, dict):
-            objects.setdefault("snapmaker_j1", ["print_paused"])
+            # The pause time, and the detected nozzle diameters and the
+            # detection switch (home page tiles, settings)
+            objects.setdefault("snapmaker_j1", [
+                "print_paused", "nozzle_detection", "nozzle_diameters"])
+            # The motors button of the home page
+            objects.setdefault("stepper_enable", ["steppers"])
             # The Z offsets saved since the last Z calibration (Fine Tuning)
             probe = objects.setdefault("probe", [])
             if isinstance(probe, list) and "z_saved_offset" not in probe:
@@ -738,6 +733,11 @@ def _confirm_save_z(panel, offset):
     # KlipperScreen's confirmations: a centered block of text in the middle
     # of the dialog, the value in bold between the question and the
     # explanation
+    text = _("It applies to every print from now on. The display then shows"
+             " 0, but the nozzle stays where it is. A new Z calibration"
+             " replaces it.")
+    if panel._printer.state in ("printing", "paused"):
+        text += " " + _("It is stored when the print ends.")
     label = Gtk.Label(hexpand=True, vexpand=True, halign=Gtk.Align.CENTER,
                       valign=Gtk.Align.CENTER, wrap=True,
                       wrap_mode=Pango.WrapMode.WORD_CHAR,
@@ -745,11 +745,7 @@ def _confirm_save_z(panel, offset):
     label.set_markup("%s\n\n<b>%s</b>\n\n%s" % (
         GLib.markup_escape_text(_("Save the Z offset?")),
         GLib.markup_escape_text("%+.3f mm" % (offset,)),
-        GLib.markup_escape_text(
-            _("It moves into the Z origin, as the calibration does, and"
-              " applies to every print from now on. The offset shows 0"
-              " afterwards; the nozzle stays where it is. During a print"
-              " it is stored when the print ends."))))
+        GLib.markup_escape_text(text)))
     buttons = [
         {"name": _("Save"), "response": Gtk.ResponseType.APPLY,
          "style": "dialog-info"},
@@ -877,7 +873,7 @@ def _patch_move_options(panel_class):
 def _patch_temperature(panel_class):
     # The temperature panel in the style of the home page: heater list and
     # buttons in containers, name and temperature of a heater one block,
-    # no column heading, Heaters Off framed in red as on the home page
+    # no column heading, Heaters On/Off as on the home page
     init = panel_class.__init__
     if getattr(init, "snapmaker_j1", False):
         return
@@ -913,8 +909,9 @@ def _patch_temperature(panel_class):
             right.remove(cooldown)
             off = self._gtk.Button("cool-down", _("Heaters Off"), "color4",
                                    self.bts, Gtk.PositionType.LEFT, 1)
-            off.get_style_context().add_class("snap-switch-off")
             off.connect("clicked", _all_off, self)
+            self.snapmaker_heaters = off
+            _show_heaters(self)
             right.attach(off, 0, 0, 2, 1)
         if self._screen.vertical_mode:
             return right
@@ -933,7 +930,7 @@ def _patch_temperature(panel_class):
             return added
         # A heater: ON/OFF as on the home page, with the targets it keeps
         widgets["temp"].get_style_context().add_class("snap-heater-mid")
-        power = self._gtk.Button(None, _("ON"), "color1", lines=1)
+        power = self._gtk.Button(None, _("OFF"), "color1", lines=1)
         power.get_style_context().add_class("snap-heater-power")
         power.set_size_request(self._gtk.font_size * 4, -1)
         power.set_no_show_all(True)
@@ -949,6 +946,11 @@ def _patch_temperature(panel_class):
     def _printing(self):
         return self._printer.state in ("printing", "paused")
 
+    def _show_heaters(self):
+        button = getattr(self, "snapmaker_heaters", None)
+        if button is not None:
+            service.show_heaters_switch(self._gtk, button, self._printer)
+
     def _all_off(widget, self):
         # During a print (the page opens from the print page) only after a
         # question: the bed goes cold and the print comes loose
@@ -956,8 +958,10 @@ def _patch_temperature(panel_class):
             self._screen._confirm_send_action(
                 widget, _("Switch all heaters off? The print will fail."),
                 "printer.gcode.script", {"script": "TURN_OFF_HEATERS"})
-        else:
+        elif service.heaters_on(self._printer):
             self._screen._ws.api.gcode_script("TURN_OFF_HEATERS")
+        else:
+            service.ask_heaters_on(self._screen)
 
     def _power(widget, self, device):
         if (self._printer.get_stat(device, "target") or 0) > 0:
@@ -970,10 +974,10 @@ def _patch_temperature(panel_class):
             "SET_HEATER_TEMPERATURE HEATER=%s TARGET=%d" % (device, target))
 
     def _show_power(self, device):
-        # On: OFF to switch it off and the orange frame around the block
+        # The state: ON with the green frame around the block, or OFF
         on = (self._printer.get_stat(device, "target") or 0) > 0
         widgets = self.devices[device]
-        widgets["power"].set_label(_("OFF") if on else _("ON"))
+        widgets["power"].set_label(_("ON") if on else _("OFF"))
         # No one-tap OFF during a print; the temperature ends the block then
         printing = _printing(self)
         widgets["power"].set_visible(not printing)
@@ -991,6 +995,7 @@ def _patch_temperature(panel_class):
     def _process_update(self, action, data):
         process_update(self, action, data)
         if action == "notify_status_update":
+            _show_heaters(self)
             for device in self.devices:
                 if "power" in self.devices[device]:
                     _show_power(self, device)
@@ -1069,33 +1074,6 @@ def _patch_board_fan(panel_class):
     panel_class.deactivate = _deactivate
 
 
-def _patch_extrude(panel_class):
-    # A parked nozzle presses the filament into its silicone wiper; the
-    # extrude and retract buttons move it off first, as load and unload do
-    extrude = panel_class.extrude
-    if getattr(extrude, "snapmaker_j1", False):
-        return
-
-    def _extrude(self, widget, direction):
-        extruder = self._printer.get_stat("toolhead", "extruder")
-        self._screen._ws.api.gcode_script(
-            "_SNAPMAKER_FILAMENT_POSITION TOOL=%d"
-            % (1 if extruder == "extruder1" else 0))
-        return extrude(self, widget, direction)
-
-    # Its own temperature labels: N/A as in the other panels
-    update_temp = panel_class.update_temp
-
-    def _update_temp(self, extruder, temp, target, power):
-        update_temp(self, extruder, temp, target, power)
-        if _temp_invalid(self._printer, extruder, temp):
-            find_widget(self.labels[extruder], Gtk.Label).set_text(_("N/A"))
-
-    _extrude.snapmaker_j1 = True
-    panel_class.extrude = _extrude
-    panel_class.update_temp = _update_temp
-
-
 def _reset_font_size(screen):
     # The pages of the J1 are laid out for the default font size: the
     # larger sizes of KlipperScreen make the text barely larger (6% at
@@ -1131,9 +1109,61 @@ def _patch_settings_options(panel_class):
         finally:
             # The method of the class again (the light panel reads all)
             del config.get_configurable_options
+        _add_klipper_switches(self)
+
+    # The page is kept: the sensors may have been switched elsewhere
+    # (Mainsail, the console) since it was last open
+    activate = getattr(panel_class, "activate", None)
+
+    def _activate(self):
+        if activate is not None:
+            activate(self)
+        _show_klipper_switches(self)
 
     _init.snapmaker_j1 = True
     panel_class.__init__ = _init
+    panel_class.activate = _activate
+
+
+def _add_klipper_switches(panel):
+    # Switches in the settings list that Klipper keeps (save_variables),
+    # not KlipperScreen's configuration.  Nozzle detection off for nozzles
+    # of another diameter than the hotend reports: no diameter check before
+    # a print and no diameter on the home page
+    panel.snapmaker_switches = []
+    for name, title, tooltip, state, command in (
+            ("snapmaker_nozzle_detection", _("Nozzle Detection"),
+             _("Check the nozzle diameter of a print file against the"
+               " hotends; off for nozzles of another size"),
+             ("snapmaker_j1", "nozzle_detection"),
+             "SNAPMAKER_NOZZLE_DETECTION ENABLE=%d"),
+            ("snapmaker_sensor_t0", _("Left Filament Sensor"),
+             _("Pause the print when the left filament runs out"),
+             (extrude.FILAMENT_SENSOR + "filament_sensor_t0", "enabled"),
+             "SET_FILAMENT_SENSOR SENSOR=filament_sensor_t0 ENABLE=%d"),
+            ("snapmaker_sensor_t1", _("Right Filament Sensor"),
+             _("Pause the print when the right filament runs out"),
+             (extrude.FILAMENT_SENSOR + "filament_sensor_t1", "enabled"),
+             "SET_FILAMENT_SENSOR SENSOR=filament_sensor_t1 ENABLE=%d")):
+        switch = panel.add_option("settings", panel.settings, name, {
+            "name": title, "type": "binary", "section": "main",
+            "tooltip": tooltip})[name]
+        switch.disconnect_by_func(panel.switch_config_option)
+
+        def toggled(widget, param, command=command):
+            panel._screen._ws.api.gcode_script(command % widget.get_active())
+
+        handler = switch.connect("notify::active", toggled)
+        panel.snapmaker_switches.append((switch, handler, state))
+    _show_klipper_switches(panel)
+
+
+def _show_klipper_switches(panel):
+    # The state in Klipper, without sending it back
+    for switch, handler, state in panel.snapmaker_switches:
+        switch.handler_block(handler)
+        switch.set_active(panel._printer.get_stat(*state) is not False)
+        switch.handler_unblock(handler)
 
 
 def _patch_system(screen, panel_class):

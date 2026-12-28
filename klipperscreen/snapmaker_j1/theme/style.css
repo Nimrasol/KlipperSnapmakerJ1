@@ -413,7 +413,7 @@ button.snap-home-nav label {
 }
 
 /* Home page: a heater tile and its ON/OFF button form one block; a
- * heater that is on gets one orange frame around both */
+ * heater that is on gets one green frame around both */
 button.snap-heater-tile {
     border-radius: .6em 0 0 .6em;
     margin-right: 0;
@@ -427,24 +427,24 @@ button.snap-heater-power {
 
 /* The colored bar on the left of the tile stays */
 button.snap-heater-tile.snap-heater-on {
-    border-top: .15em solid @primary;
-    border-bottom: .15em solid @primary;
+    border-top: .15em solid @echo;
+    border-bottom: .15em solid @echo;
 }
 
 button.snap-heater-power.snap-heater-on {
-    border-top: .15em solid @primary;
-    border-right: .15em solid @primary;
-    border-bottom: .15em solid @primary;
+    border-top: .15em solid @echo;
+    border-right: .15em solid @echo;
+    border-bottom: .15em solid @echo;
 }
 
-/* Service page: the buttons that switch something off (motors, heaters),
- * with a red outline and red text like the cancelling dialog buttons */
-button.snap-switch-off {
-    box-shadow: inset 0 0 0 .1em alpha(@error, .6);
+/* Home page: the motors and heaters buttons while these are on, green (as
+ * the other buttons while they are off) */
+button.snap-switch-on {
+    box-shadow: inset 0 0 0 .1em @echo;
 }
 
-button.snap-switch-off label {
-    color: @error;
+button.snap-switch-on label {
+    color: @echo;
 }
 
 .dialog .image-button {
@@ -549,7 +549,7 @@ button.snap-switch-off label {
     margin-left: 0;
 }
 
-/* A heater: name, temperature and ON/OFF one block, the orange frame
+/* A heater: name, temperature and ON/OFF one block, the green frame
  * when it is on (tile and ON/OFF as on the home page) */
 .heater-grid button.snap-heater-mid {
     border-radius: 0;
@@ -559,8 +559,8 @@ button.snap-switch-off label {
 }
 
 .heater-grid button.snap-heater-mid.snap-heater-on {
-    border-top: .15em solid @primary;
-    border-bottom: .15em solid @primary;
+    border-top: .15em solid @echo;
+    border-bottom: .15em solid @echo;
 }
 
 /* A selected heater (Cooldown and the presets set it): tinted, the frame

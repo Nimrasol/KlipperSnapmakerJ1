@@ -7,12 +7,11 @@
 # Three columns: the heaters (current temperature, a kept target, 220C
 # for the nozzles by default, and ON/OFF), loading and unloading once a
 # nozzle is hot, and the service work (homing, moving the nozzles in for
-# service, distributing fresh grease, the light page, motors and heaters
-# off).  Below them Print, Move and Calibration; the Menu button in the
-# action bar opens the rest (More, also Temperature and Extrude).  The
-# heaters are set with SET_HEATER_TEMPERATURE, which does not block
-# Klipper.
-import logging
+# service, the Filament and light pages, motors and heaters on and off).
+# Below them Print, Move and Calibration; the Menu button in the action bar
+# opens the rest (More, also Temperature).  The heaters are set with
+# SET_HEATER_TEMPERATURE, which does not block Klipper.  The heater tiles
+# and their keypad are shared with the Filament page (extrude.py).
 import os
 from math import cos, pi, sin
 
@@ -63,6 +62,307 @@ def max_target(printer, heater):
     except (TypeError, ValueError):
         limit = 300.
     return min(limit, float(state.get(key) or limit))
+
+
+def show_switch(gtk, button, on, off, texts, icons):
+    """A button that switches something on and off: green while it is on,
+    text and symbol say what a tap does (off: the tap switches it off)"""
+    # The label and image themselves: the setters of Gtk.Button would drop
+    # KlipperScreen's spinner and label format
+    label, image = find_widget(button, Gtk.Label), find_widget(button,
+                                                               Gtk.Image)
+    text = texts[0] if off else texts[1]
+    if label.get_label() != text:
+        label.set_label(text)
+        old = image.get_pixbuf()
+        image.set_from_pixbuf(gtk.PixbufFromIcon(
+            icons[0] if off else icons[1], old.get_width(),
+            old.get_height()))
+    context = button.get_style_context()
+    if on:
+        context.add_class("snap-switch-on")
+    else:
+        context.remove_class("snap-switch-on")
+
+
+def heaters_on(printer):
+    return any((printer.get_stat(heater, "target") or 0) > 0
+               for heater, *_rest in HEATERS)
+
+
+def show_heaters_switch(gtk, button, printer):
+    on = heaters_on(printer)
+    # Never "on" during a print, whose heaters are its own
+    show_switch(gtk, button, on,
+                on or printer.state in ("printing", "paused"),
+                (_("Heaters Off"), _("Heaters On")), ("cool-down", "heat-up"))
+
+
+def ask_heaters_on(screen):
+    """All heaters to the targets the home page keeps, after a question"""
+    kept = settings.get(TARGETS, {})
+    targets = [(heater, name, min(kept.get(heater, default),
+                                  max_target(screen.printer, heater)))
+               for heater, name, default, _tool in HEATERS]
+    screen._confirm_send_action(
+        None, _("Switch all heaters on?") + "\n\n" + "\n".join(
+            "%s: %d°C" % (_(name), target) for _h, name, target in targets),
+        "printer.gcode.script", {"script": "\n".join(
+            "SET_HEATER_TEMPERATURE HEATER=%s TARGET=%d" % (heater, target)
+            for heater, _name, target in targets)})
+
+
+def kept_targets():
+    """The target of every heater, kept while it is off"""
+    targets = settings.get(TARGETS, {})
+    return {heater: targets.get(heater, default)
+            for heater, _name, default, _tool in HEATERS}
+
+
+def set_target(screen, heater, temp):
+    screen._ws.api.gcode_script(
+        "SET_HEATER_TEMPERATURE HEATER=%s TARGET=%d" % (heater, temp))
+
+
+def nozzle_ready(printer, heater):
+    """On, hot enough to move filament and close to its target"""
+    temp = printer.get_stat(heater, "temperature") or 0
+    target = printer.get_stat(heater, "target") or 0
+    return target >= MIN_EXTRUDE_TEMP and temp >= target - READY_MARGIN
+
+
+def set_ready(buttons, ready):
+    # Not insensitive: a tap on a button that is not ready explains why
+    for button in buttons:
+        context = button.get_style_context()
+        if ready:
+            context.remove_class("snap-not-ready")
+        else:
+            context.add_class("snap-not-ready")
+
+
+def heater_tile(panel, heater, name, tool, power_width, edit, power):
+    """A heater: one tile with name, a small line below it, current and
+    target temperature (a tap sets the target), and ON/OFF"""
+    gtk = panel._gtk
+    image = ("bed" if tool is None else "extruder-%d" % (tool,))
+    size = gtk.img_scale * panel.bts
+    box = Gtk.Box(spacing=gtk.font_size // 2)
+    box.pack_start(gtk.Image(image, size, size), False, False, 0)
+    # Name and small line on the left, the temperatures on the right
+    names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                    valign=Gtk.Align.CENTER, hexpand=True)
+    names.add(Gtk.Label(label=name, xalign=0,
+                        ellipsize=Pango.EllipsizeMode.END))
+    small = Gtk.Label(xalign=0, no_show_all=True)
+    names.add(small)
+    box.pack_start(names, True, True, 0)
+    temps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                    valign=Gtk.Align.CENTER)
+    temp = Gtk.Label(label="-", xalign=1)
+    target = Gtk.Label(xalign=1)
+    temps.add(temp)
+    temps.add(target)
+    temps.set_margin_end(gtk.font_size // 2)
+    box.pack_end(temps, False, False, 0)
+    label = Gtk.Button(hexpand=True, vexpand=True)
+    label.add(box)
+    for css in ("graph_label_" + heater, "graph_label"):
+        label.get_style_context().add_class(css)
+    label.connect("clicked", edit, heater)
+    button = gtk.Button(None, _("OFF"), "color1")
+    button.connect("clicked", power, heater)
+    # Tile and ON/OFF as one block: no gap, inner corners square, a thin
+    # line between them (snap-heater-* in the theme)
+    unit = Gtk.Box(hexpand=True)
+    label.get_style_context().add_class("snap-heater-tile")
+    button.get_style_context().add_class("snap-heater-power")
+    button.set_size_request(power_width, -1)
+    button.set_hexpand(False)
+    unit.pack_start(label, True, True, 0)
+    unit.pack_start(button, False, False, 0)
+    return unit, {"temp": temp, "target": target, "tile": label,
+                  "power": button, "small": small, "tool": tool}
+
+
+def show_target(printer, heater, widgets, kept):
+    # The arrow: the temperature the heater goes to (short, so the name
+    # keeps its room); while it is on the one it really heats to, which a
+    # print or the web interface may have set
+    current = printer.get_stat(heater, "target") if printer else 0
+    widgets["target"].set_markup(
+        "<small>→ %d°C</small>" % (current or kept,))
+
+
+def temp_invalid(printer, dev, temp):
+    # A pulled hotend leaves its temperature sensor open (several hundred
+    # degrees, above max_temp)
+    if not temp or printer is None:
+        return False
+    section = printer.get_config_section(dev) or {}
+    try:
+        return temp > float(section.get("max_temp"))
+    except (TypeError, ValueError):
+        return False
+
+
+def show_heater(printer, heater, widgets, kept):
+    on = (printer.get_stat(heater, "target") or 0) > 0
+    temp = printer.get_stat(heater, "temperature") or 0
+    widgets["temp"].set_label(_("N/A") if temp_invalid(printer, heater, temp)
+                              else "%.0f°C" % (temp,))
+    widgets["power"].set_label(_("ON") if on else _("OFF"))
+    show_target(printer, heater, widgets, kept)
+    # A heater that is on: green frame, as the buttons of the home page
+    for key in ("tile", "power"):
+        context = widgets[key].get_style_context()
+        if on:
+            context.add_class("snap-heater-on")
+        else:
+            context.remove_class("snap-heater-on")
+
+
+def presets(config, heater):
+    """Material and temperature of the preheat sections for a heater"""
+    # They name the bed "bed", the nozzles by their object
+    key = "bed" if heater == "heater_bed" else heater
+    return [(material, values[key])
+            for material, values in config.get_preheat_options().items()
+            if (values or {}).get(key)]
+
+
+def preset_button(gtk, icon, material, temp):
+    button = gtk.Button(icon, material)
+    button.set_label("%s\n%d°C" % (material, temp))
+    find_widget(button, Gtk.Label).set_justify(Gtk.Justification.CENTER)
+    return button
+
+
+def container(child, width):
+    # A part of the page on a ground of its own
+    box = Gtk.EventBox()
+    box.get_style_context().add_class("snap-home-part")
+    box.set_size_request(width, -1)
+    box.add(child)
+    return box
+
+
+class TargetEdit:
+    # The page that sets the target of a heater: a keypad and the material
+    # presets, in the place of the page it belongs to (widths of the two
+    # containers).  done(heater, temp) gets a valid target
+    def __init__(self, panel, left, right, gap, done, close):
+        self.panel, self.done = panel, done
+        self.heater = None
+        self.keypad = Keypad(panel._screen, self._ok, close,
+                             entry_max=3)
+        # Back closes the keypad as on every page (not its X); whole
+        # degrees only (no point); the current target is the grey
+        # placeholder, which typing replaces and OK alone keeps
+        for button in (self.keypad.top_box.get_children()[1:]
+                       + [b for b in self.keypad.get_children()[1]
+                          .get_children() if b.get_label() == "."]):
+            button.set_no_show_all(True)
+            button.hide()
+        entry = self.keypad.entry
+        self.keypad.get_value = lambda: float(
+            entry.get_text() or entry.get_placeholder_text() or "nan")
+        # A refused value stays for correction (open empties the entry)
+        self.keypad.clear = lambda: None
+        # The 0 takes the place of the hidden point
+        numpad = self.keypad.get_children()[1]
+        zero = numpad.get_child_at(1, 3)
+        numpad.child_set_property(zero, "width", 2)
+        zero.get_style_context().add_class("numpad_bright")
+        self.title = Gtk.Label(hexpand=True)
+        keypad_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                             spacing=gap // 2)
+        keypad_box.add(self.title)
+        keypad_box.pack_start(self.keypad, True, True, 0)
+        # The material presets of the temperature page beside the keypad
+        # as tiles (filled per heater in open)
+        self.presets = Gtk.Grid(column_homogeneous=True,
+                                row_homogeneous=True, row_spacing=gap // 2,
+                                column_spacing=gap // 2)
+        # In containers as the parts of the home page
+        self.box = Gtk.Box(spacing=gap, margin_bottom=gap // 2)
+        for child, width in ((keypad_box, left), (self.presets, right)):
+            child.set_property("margin", gap // 2)
+            self.box.pack_start(container(child, width), False, False, 0)
+
+    def open(self, heater, target):
+        self.heater = heater
+        name = next(name for h, name, _d, _t in HEATERS if h == heater)
+        self.title.set_label(_(name))
+        # The current target, ready to change
+        self.keypad.entry.set_text("")
+        self.keypad.entry.set_placeholder_text(str(target))
+        for child in self.presets.get_children():
+            self.presets.remove(child)
+        for i, (material, temp) in enumerate(
+                presets(self.panel._config, heater)):
+            button = preset_button(self.panel._gtk, "heat-up", material, temp)
+            button.connect("clicked", lambda w, t=temp: self._ok(t))
+            self.presets.attach(button, i % 2, i // 2, 1, 1)
+
+    def _ok(self, value):
+        limit = max_target(self.panel._printer, self.heater)
+        if not 0 < value <= limit:
+            self.panel._screen.show_popup_message(
+                _("Temperature must be between 1 and %d°C") % (limit,),
+                level=2)
+            return
+        self.done(self.heater, int(value))
+
+
+class HeaterPage(ScreenPanel):
+    # A page with heater tiles (rows) and the keypad for their targets
+    # (edit), which takes the place of the page
+    def __init__(self, screen, title):
+        super().__init__(screen, title)
+        self.rows = {}
+        self.targets = kept_targets()
+
+    def _stat(self, heater, name):
+        return self._printer.get_stat(heater, name) or 0
+
+    def _keep(self, heater, temp):
+        self.targets[heater] = temp
+        settings.save(TARGETS, self.targets)
+        show_target(self._printer, heater, self.rows[heater], temp)
+
+    def _edit(self, widget, heater):
+        self.edit.open(heater, self.targets[heater])
+        self.content.remove(self.page)
+        self.content.add(self.edit.box)
+        self.content.show_all()
+
+    def _keypad_close(self, widget=None):
+        if self.edit.heater is None:
+            return
+        self.edit.heater = None
+        self.content.remove(self.edit.box)
+        self.content.add(self.page)
+        self.content.show_all()
+
+    def _keypad_ok(self, heater, temp):
+        self._keep(heater, temp)
+        # A heater that is on follows the new target at once
+        if self._stat(heater, "target") > 0:
+            set_target(self._screen, heater, temp)
+        self._keypad_close()
+
+    def _power(self, widget, heater):
+        on = self._stat(heater, "target") > 0
+        # A target kept from before the limit applied is cut to it
+        set_target(self._screen, heater, 0 if on else min(
+            self.targets[heater], max_target(self._printer, heater)))
+
+    def back(self):
+        if self.edit.heater is None:
+            return False
+        self._keypad_close()
+        return True
 
 
 def _white_icon(themedir, name, size):
@@ -118,21 +418,16 @@ class MenuButton:
         self.screen._go_to_submenu(widget, "more")
 
 
-class Panel(ScreenPanel):
+class Panel(HeaterPage):
     def __init__(self, screen, title, items=None):
         super().__init__(screen, title or _("Home"))
-        self.rows = {}
         self.filament = {}
         self.ready = {}
-        self.keypad_heater = None
         self.serviced = False
         self.print_state = None
         # What this page started (title bar while Klipper is busy with it)
         self.task = None
         self.task_seen = False
-        targets = settings.get(TARGETS, {})
-        self.targets = {heater: targets.get(heater, default)
-                        for heater, _name, default, _tool in HEATERS}
 
         # Three parts side by side, as wide as their share of the page (a
         # grid over all of them would widen to its widest button)
@@ -147,7 +442,7 @@ class Panel(ScreenPanel):
             grid = Gtk.Grid(column_homogeneous=True, row_homogeneous=True,
                             vexpand=True, row_spacing=gap // 2,
                             column_spacing=gap // 2, margin=gap // 2)
-            containers.append(self._container(grid, part_width))
+            containers.append(container(grid, part_width))
             self.parts.append(grid)
         # The temperature rings in the place of loading and unloading,
         # which slide in from the right on a tap on them: a strip of rings,
@@ -162,7 +457,7 @@ class Panel(ScreenPanel):
             rings.pack_start(ring, True, True, 0)
             self.rings.append(ring)
         # A tap on the rings brings in loading and unloading
-        rings_part = self._container(rings, self.widths[1])
+        rings_part = container(rings, self.widths[1])
         rings_part.connect("button-release-event",
                            lambda w, e: self._slide(True))
         strip = Gtk.Box(spacing=gap)
@@ -197,33 +492,32 @@ class Panel(ScreenPanel):
             # use the long ones)
             "nozzles": self._gtk.Button("extruder", _("Service"), "color1"),
             "home": self._gtk.Button("home", _("Home All"), "color2"),
-            "grease": self._gtk.Button("refresh", _("Grease"), "color3"),
+            # The Filament page: free lengths and speeds, per nozzle
+            "filament": self._gtk.Button("extrude", _("Filament"), "color3"),
             # As on the move page: the axes can be moved by hand afterwards
             "motors_off": self._gtk.Button("motor-off", _("Motors Off"),
                                            "color2"),
         }
         self.buttons["nozzles"].connect("clicked", self._nozzles)
         self.buttons["home"].connect("clicked", self._home)
-        self.buttons["grease"].connect("clicked", self._grease)
-        self.buttons["motors_off"].connect(
-            "clicked", self._screen._confirm_send_action,
-            _("Are you sure you wish to disable motors?"),
-            "printer.gcode.script", {"script": "M18"})
+        self.buttons["filament"].connect("clicked", self._open, "extrude",
+                                         _("Filament"))
+        self.buttons["motors_off"].connect("clicked", self._motors)
         # The light page (Fine Tuning is on the print page and in the menu,
         # where it is needed)
         self.light = self._gtk.Button("light", _("Light"), "color4")
         self.light.connect("clicked", self._open, LIGHT_PANEL, _("Light"))
         off = self._gtk.Button("cool-down", _("Heaters Off"), "color1")
         off.connect("clicked", self._all_off)
+        self.buttons["heaters_off"] = off
         # Moves first (home, then the tasks that need it), the two switches
-        # that turn something off at the end, set off in red
+        # for the motors and all heaters at the end, green while on
+        # (_refresh)
         for i, button in enumerate((
                 self.buttons["home"], self.buttons["nozzles"],
-                self.buttons["grease"], self.light, self.buttons["motors_off"],
-                off)):
+                self.buttons["filament"], self.light,
+                self.buttons["motors_off"], off)):
             self.parts[2].attach(button, i % 2, i // 2, 1, 1)
-        for button in (self.buttons["motors_off"], off):
-            button.get_style_context().add_class("snap-switch-off")
         # Print, Move and Calibration below the three parts
         for (icon, label, panel), width in zip((
                 ("resume", _("Print"), "gcodes"),
@@ -248,60 +542,14 @@ class Panel(ScreenPanel):
                     _white_icon(self._gtk.themedir, icon, size)))
         self.page = parts
 
-        self.keypad = Keypad(screen, self._keypad_ok, self._keypad_close,
-                             entry_max=3)
-        # Back closes the keypad as on every page (not its X); whole
-        # degrees only (no point); the current target is the grey
-        # placeholder, which typing replaces and OK alone keeps
-        for button in (self.keypad.top_box.get_children()[1:]
-                       + [b for b in self.keypad.get_children()[1]
-                          .get_children() if b.get_label() == "."]):
-            button.set_no_show_all(True)
-            button.hide()
-        entry = self.keypad.entry
-        self.keypad.get_value = lambda: float(
-            entry.get_text() or entry.get_placeholder_text() or "nan")
-        # A refused value stays for correction (_edit empties the entry)
-        self.keypad.clear = lambda: None
-        # The 0 takes the place of the hidden point
-        numpad = self.keypad.get_children()[1]
-        zero = numpad.get_child_at(1, 3)
-        numpad.child_set_property(zero, "width", 2)
-        zero.get_style_context().add_class("numpad_bright")
-        self.keypad_title = Gtk.Label(hexpand=True)
-        keypad_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
-                             spacing=gap // 2)
-        keypad_box.add(self.keypad_title)
-        keypad_box.pack_start(self.keypad, True, True, 0)
-        # The material presets of the temperature page beside the keypad
-        # as tiles (filled per heater in _edit)
-        self.presets = Gtk.Grid(column_homogeneous=True,
-                                row_homogeneous=True, row_spacing=gap // 2,
-                                column_spacing=gap // 2)
-        # In containers as the parts of the home page: the keypad as wide
-        # as the heaters, the presets over the rest
-        self.edit_box = Gtk.Box(spacing=gap, margin_bottom=gap // 2)
-        for child, width in ((keypad_box, self.widths[0]),
-                             (self.presets,
-                              self.widths[1] + self.widths[2] + gap)):
-            child.set_property("margin", gap // 2)
-            container = Gtk.EventBox()
-            container.get_style_context().add_class("snap-home-part")
-            container.set_size_request(width, -1)
-            container.add(child)
-            self.edit_box.pack_start(container, False, False, 0)
+        # The keypad as wide as the heaters, the presets over the rest
+        self.edit = TargetEdit(
+            self, self.widths[0], self.widths[1] + self.widths[2] + gap, gap,
+            self._keypad_ok, self._keypad_close)
         self.content.add(self.page)
 
     def _open(self, widget, panel, title):
         self._screen.show_panel(panel, title)
-
-    @staticmethod
-    def _container(child, width):
-        container = Gtk.EventBox()
-        container.get_style_context().add_class("snap-home-part")
-        container.set_size_request(width, -1)
-        container.add(child)
-        return container
 
     def _draw_ring(self, area, ctx, heater, name):
         # A gauge as a rainbow over the whole width: the whole arc is the
@@ -319,7 +567,7 @@ class Panel(ScreenPanel):
         # Some air above and below, the gauge in the middle of its row
         ry = (h - line) * 0.8
         cx, cy = w / 2, (h - ry - line) / 2 + ry + line / 2
-        limit = self._max_temp(heater)
+        limit = max_target(self._printer, heater)
         temp = self._stat(heater, "temperature")
         target = self._stat(heater, "target")
         color = style.rgb(RING_COLORS[heater])
@@ -395,59 +643,28 @@ class Panel(ScreenPanel):
 
         GLib.timeout_add(16, step)
 
-    def _nozzle_diameter(self, heater):
-        section = self._printer.get_config_section(heater) or {}
-        try:
-            return float(section.get("nozzle_diameter"))
-        except (TypeError, ValueError):
-            return None
+    def _nozzle_diameter(self, tool):
+        # The detected diameter, none with the nozzle detection off
+        diameters = self._printer.get_stat(
+            "snapmaker_j1", "nozzle_diameters") or [None, None]
+        return diameters[tool]
 
-    # A heater: one tile with name, nozzle diameter, current and target
-    # temperature (a tap sets the target), and ON/OFF
+    def _show_diameter(self, widgets, tool):
+        diameter = self._nozzle_diameter(tool)
+        widgets["small"].set_markup(
+            "<small>Ø %g mm</small>" % (diameter,) if diameter else "")
+        widgets["small"].set_visible(bool(diameter))
+
     def _heater_row(self, row, heater, name, tool):
-        image = ("bed" if tool is None else "extruder-%d" % (tool,))
-        size = self._gtk.img_scale * self.bts
-        box = Gtk.Box(spacing=self._gtk.font_size // 2)
-        box.pack_start(self._gtk.Image(image, size, size), False, False, 0)
-        # Name and nozzle diameter on the left, the temperatures on the right
-        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
-                        valign=Gtk.Align.CENTER, hexpand=True)
-        names.add(Gtk.Label(label=name, xalign=0,
-                            ellipsize=Pango.EllipsizeMode.END))
-        diameter = self._nozzle_diameter(heater) if tool is not None else None
-        if diameter:
-            small = Gtk.Label(xalign=0)
-            small.set_markup("<small>Ø %g mm</small>" % (diameter,))
-            names.add(small)
-        box.pack_start(names, True, True, 0)
-        temps = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
-                        valign=Gtk.Align.CENTER)
-        temp = Gtk.Label(label="-", xalign=1)
-        target = Gtk.Label(xalign=1)
-        temps.add(temp)
-        temps.add(target)
-        temps.set_margin_end(self._gtk.font_size // 2)
-        box.pack_end(temps, False, False, 0)
-        label = Gtk.Button(hexpand=True, vexpand=True)
-        label.add(box)
-        for css in ("graph_label_" + heater, "graph_label"):
-            label.get_style_context().add_class(css)
-        label.connect("clicked", self._edit, heater)
-        power = self._gtk.Button(None, _("ON"), "color1")
-        power.connect("clicked", self._power, heater)
-        # Tile and ON/OFF as one block: no gap, inner corners square, a thin
-        # line between them (snap-heater-* in the theme)
-        unit = Gtk.Box(hexpand=True)
-        label.get_style_context().add_class("snap-heater-tile")
-        power.get_style_context().add_class("snap-heater-power")
-        power.set_size_request(self.widths[0] // 5, -1)
-        power.set_hexpand(False)
-        unit.pack_start(label, True, True, 0)
-        unit.pack_start(power, False, False, 0)
+        # The small line shows the nozzle diameter
+        unit, self.rows[heater] = heater_tile(
+            self, heater, name, tool, self.widths[0] // 5, self._edit,
+            self._power)
         self.parts[0].attach(unit, 0, row, 10, 1)
-        self.rows[heater] = {"temp": temp, "target": target, "tile": label,
-                             "power": power}
-        self._show_target(heater)
+        if tool is not None:
+            self._show_diameter(self.rows[heater], tool)
+        show_target(self._printer, heater, self.rows[heater],
+                    self.targets[heater])
 
     def _filament_row(self, row, tool, name):
         grid = self.parts[1]
@@ -467,14 +684,6 @@ class Panel(ScreenPanel):
             heater = "extruder1" if tool == 1 else "extruder"
             self.filament[heater] = {"load": load, "unload": unload}
 
-    def _show_target(self, heater):
-        # The arrow: the temperature the heater goes to (short, so the
-        # name keeps its room); while it is on the one it really heats to,
-        # which a print or the web interface may have set
-        current = self._stat(heater, "target") if self._printer else 0
-        self.rows[heater]["target"].set_markup(
-            "<small>→ %d°C</small>" % (current or self.targets[heater],))
-
     def activate(self):
         # A print ran meanwhile: it moved the nozzles off the service
         # position
@@ -483,6 +692,8 @@ class Panel(ScreenPanel):
         if state != self.print_state and state != "standby":
             self._set_serviced(False)
         self.print_state = state
+        # The Filament page may have set other targets
+        self.targets = kept_targets()
         # Back closes the filament part (also after a visit to another page)
         self._screen.base_panel.set_control_sensitive(self.filament_open,
                                                       "back")
@@ -492,35 +703,26 @@ class Panel(ScreenPanel):
         if action == "notify_status_update":
             self._refresh()
 
-    def _stat(self, heater, name):
-        return self._printer.get_stat(heater, name) or 0
-
     def _refresh(self):
         if self._printer is None:
             return
         ready_all = {}
         for heater, widgets in self.rows.items():
-            temp = self._stat(heater, "temperature")
-            current = self._stat(heater, "target")
-            widgets["temp"].set_label("%.0f°C" % (temp,))
-            on = current > 0
-            widgets["power"].set_label(_("OFF") if on else _("ON"))
-            self._show_target(heater)
-            # A heater that is on: orange frame, as a selected heater
-            for key in ("tile", "power"):
-                context = widgets[key].get_style_context()
-                if on:
-                    context.add_class("snap-heater-on")
-                else:
-                    context.remove_class("snap-heater-on")
+            show_heater(self._printer, heater, widgets, self.targets[heater])
+            if widgets["tool"] is not None:
+                self._show_diameter(widgets, widgets["tool"])
             if heater in self.filament:
-                ready = (on and current >= MIN_EXTRUDE_TEMP
-                         and temp >= current - READY_MARGIN)
-                self._set_ready(self.filament[heater], ready)
+                ready = nozzle_ready(self._printer, heater)
+                set_ready(self.filament[heater].values(), ready)
                 ready_all[heater] = ready
         self.ready = dict(ready_all)
         self.ready[2] = all(ready_all.values())
-        self._set_ready(self.both, self.ready[2])
+        set_ready(self.both.values(), self.ready[2])
+        show_heaters_switch(self._gtk, self.buttons["heaters_off"],
+                            self._printer)
+        on = self._motors_on()
+        show_switch(self._gtk, self.buttons["motors_off"], on, on,
+                    (_("Motors Off"), _("Motors On")), ("motor-off", "motor"))
         for ring in self.rings:
             ring.queue_draw()
         self._screen.base_panel.titlelbl.set_label(self.status())
@@ -545,102 +747,36 @@ class Panel(ScreenPanel):
             return _("Heating")
         return _("Ready")
 
-    def _set_ready(self, buttons, ready):
-        # Not insensitive: a tap on a button that is not ready explains why
-        for button in buttons.values():
-            context = button.get_style_context()
-            if ready:
-                context.remove_class("snap-not-ready")
-            else:
-                context.add_class("snap-not-ready")
-
-    # Target temperatures
-    def _max_temp(self, heater):
-        return max_target(self._printer, heater)
-
+    # The keypad: Back closes it, the menu button is hidden meanwhile
     def _edit(self, widget, heater):
-        self.keypad_heater = heater
-        name = next(name for h, name, _d, _t in HEATERS if h == heater)
-        self.keypad_title.set_label(_(name))
-        # The current target, ready to change
-        self.keypad.entry.set_text("")
-        self.keypad.entry.set_placeholder_text(str(self.targets[heater]))
-        for child in self.presets.get_children():
-            self.presets.remove(child)
-        # Preheat sections name the bed "bed", the nozzles by their object
-        key = "bed" if heater == "heater_bed" else heater
-        i = 0
-        for material, values in self._config.get_preheat_options().items():
-            temp = (values or {}).get(key)
-            if temp:
-                button = self._gtk.Button("heat-up", material)
-                button.set_label("%s\n%d°C" % (material, temp))
-                find_widget(button, Gtk.Label).set_justify(
-                    Gtk.Justification.CENTER)
-                button.connect("clicked",
-                               lambda w, t=temp: self._keypad_ok(t))
-                self.presets.attach(button, i % 2, i // 2, 1, 1)
-                i += 1
-        self.content.remove(self.page)
-        self.content.add(self.edit_box)
+        super()._edit(widget, heater)
         self._screen.base_panel.set_control_sensitive(True, "back")
         self._screen.base_panel.control[CONTROL].hide()
-        self.content.show_all()
 
     def _keypad_close(self, widget=None):
-        if self.keypad_heater is None:
+        if self.edit.heater is None:
             return
-        self.keypad_heater = None
-        self.content.remove(self.edit_box)
+        super()._keypad_close()
         self._screen.base_panel.set_control_sensitive(self.filament_open,
                                                       "back")
         self._screen.base_panel.control[CONTROL].show()
-        self.content.add(self.page)
-        self.content.show_all()
-
-    def _keypad_ok(self, value):
-        heater = self.keypad_heater
-        limit = self._max_temp(heater)
-        if not 0 < value <= limit:
-            self._screen.show_popup_message(
-                _("Temperature must be between 1 and %d°C") % (limit,),
-                level=2)
-            return
-        self.targets[heater] = int(value)
-        settings.save(TARGETS, self.targets)
-        self._show_target(heater)
-        # A heater that is on follows the new target at once
-        if self._stat(heater, "target") > 0:
-            self._set_target(heater, self.targets[heater])
-        self._keypad_close()
 
     def back(self):
-        if self.keypad_heater is not None:
-            self._keypad_close()
+        if super().back():
             return True
         if self.filament_open:
             self._slide(False)
             return True
         return False
 
-    def _set_target(self, heater, temp):
-        self._screen._ws.api.gcode_script(
-            "SET_HEATER_TEMPERATURE HEATER=%s TARGET=%d" % (heater, temp))
-
-    def _power(self, widget, heater):
-        on = self._stat(heater, "target") > 0
-        # A target kept from before the limit applied is cut to it
-        self._set_target(heater, 0 if on else min(
-            self.targets[heater], self._max_temp(heater)))
-
-    # Filament, service, homing, grease
+    # Filament, service, homing
     def _filament(self, widget, macro, tool):
         # At the nozzle service position (moves there unless it is there)
         # TOOL=2: both at once, each at its own target
         heater = "extruder1" if tool == 1 else "extruder"
         if not self.ready.get(2 if tool == 2 else heater):
             self._screen.show_popup_message(
-                _("Switch the nozzle on (ON) and wait until it is hot"),
+                _("Switch the nozzle on and wait until it is hot"),
                 level=1)
             return
         self._run("%s TOOL=%d TEMP=%d SERVICE=1" % (
@@ -675,21 +811,32 @@ class Panel(ScreenPanel):
         self._set_serviced(not self.serviced)
 
     def _all_off(self, widget):
-        self._screen._ws.api.gcode_script("TURN_OFF_HEATERS")
+        if heaters_on(self._printer) or self._printer.state in (
+                "printing", "paused"):
+            self._screen._ws.api.gcode_script("TURN_OFF_HEATERS")
+        else:
+            ask_heaters_on(self._screen)
+
+    def _motors_on(self):
+        steppers = self._printer.get_stat("stepper_enable", "steppers")
+        return any(steppers.values())
+
+    def _motors(self, widget):
+        if self._motors_on():
+            self._screen._confirm_send_action(
+                widget, _("Are you sure you wish to disable motors?"),
+                "printer.gcode.script", {"script": "M18"})
+            return
+        # The axes hold their place; not the extruders (they only get warm)
+        self._screen._ws.api.gcode_script("\n".join(
+            "SET_STEPPER_ENABLE STEPPER=%s ENABLE=1" % (name,)
+            for name in self._printer.get_stat("stepper_enable", "steppers")
+            if not name.startswith("extruder")))
 
     def _home(self, widget):
         self._ask(_("Home All"),
                   _("Home all axes? The nozzles and the bed move."),
                   _("Accept"), "G28", _("Homing"))
-
-    def _grease(self, widget):
-        self._ask(_("Distribute Grease"),
-                  _("Moves both nozzles, the bed and the Z axis once over"
-                    " their travel to spread fresh grease (about a minute)."
-                    " Tap again for another run.") + "\n\n"
-                  + _("Remove everything from the build plate first."),
-                  _("Start"), "SNAPMAKER_DISTRIBUTE_GREASE",
-                  _("Distributing grease"))
 
     def _ask(self, title, text, ok, gcode, task):
         # A question before a command that moves the axes (the nozzles

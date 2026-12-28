@@ -1023,6 +1023,9 @@ class Panel(ScreenPanel):
             # Nothing to undo before the autotune started
             self._back_to_menu()
             return
+        # A running measurement holds the g-code queue: it stops through the
+        # API (snapmaker_j1/cal_abort) before its next touch
+        self._screen._ws.send_method("printer.snapmaker_j1.cal_abort")
         script = "SNAPMAKER_CAL_END SAVE=0"
         if step["kind"] == F.PRINT:
             script = "CANCEL_PRINT\n" + script

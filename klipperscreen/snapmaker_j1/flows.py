@@ -214,18 +214,22 @@ def build():
                   tool=1,
                   invert=True),
             restore_z, success],
+        # On the build plate: no sensor is used, so the height is taken
+        # where the print starts (THICKNESS=0: no plate added to it).  Z=10
+        # stays clear of a plate thicker than its setting
         'z_manual': [
             _step(CHECK, _("Prepare Z Offset Calibration"),
-                  _("Both nozzles are brought to the bed one after the"
-                    " other and set to the same working height with the"
-                    " calibration card.\n\nRemove the glass plate and make"
-                    " sure both nozzle tips are clean."),
-                  'gif_leveling_bed_auxiliary_calibration_info',
-                  enter="SNAPMAKER_CAL_BEGIN",
-                  leave="SNAPMAKER_CAL_MOVE POINT=1 TOOL=0 Z=5"),
+                  _("Both nozzles are brought to the build plate one after"
+                    " the other and set to the same working height with the"
+                    " calibration card.\n\nPut the build plate on the heated"
+                    " bed and make sure it and both nozzle tips are"
+                    " clean."),
+                  'gif_j1_calibration_fine_leveling',
+                  enter="SNAPMAKER_CAL_BEGIN THICKNESS=0",
+                  leave="SNAPMAKER_CAL_MOVE POINT=1 TOOL=0 Z=10"),
             _step(INFO, _("Calibrate Z Offset - Toolhead L"),
                   _("Place the calibration card between the nozzle and the"
-                    " heated bed and tap Next. Then lower the nozzle until"
+                    " build plate and tap Next. Then lower the nozzle until"
                     " you feel slight resistance when pulling the card and"
                     " it wrinkles when you push it.")),
             _step(JOG, _("Calibrate Z Offset - Toolhead L"),
@@ -419,9 +423,9 @@ def build():
          'texts': (_("Both extruders touch the heated bed in sequence; you"
                      " adjust the right extruder so that both work at the"
                      " same height."),
-                   _("Both extruders are moved to the heated bed in"
-                     " sequence; you set both to the same height with the"
-                     " calibration card."))},
+                   _("With the build plate on: both extruders are moved to"
+                     " the plate in sequence; you set both to the same"
+                     " height with the calibration card."))},
         {'key': 'xy', 'title': _("XY Offset Calibration"), 'assist': True,
          'flows': ('xy_assist', 'xy_manual'),
          'images': (
@@ -465,8 +469,8 @@ def build():
          'images': ('gif_calibration_j1_xy_offset_restore_machine',),
          'texts': (_("Thickness of the build plate on the heated bed"
                      " (5.0 mm for the PEI glass plate of the J1). The"
-                     " calibrations measure the bare bed; the nozzles"
-                     " start printing this much higher.\n\nSet it when"
-                     " you use another build plate."),)},
+                     " calibrations on the bare bed add it, so the"
+                     " nozzles start printing this much higher.\n\nSet"
+                     " it when you use another build plate."),)},
     ]
     return menu, flows

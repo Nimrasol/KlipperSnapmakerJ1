@@ -5,8 +5,7 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
 # One column per nozzle: heat it (the tile of the home page and the material
-# presets), then unload or load by a fixed distance, or for as long as the
-# button is held.
+# presets), then unload or load by a fixed distance, or until a tap on Stop.
 import gi
 
 gi.require_version("Gtk", "3.0")
@@ -17,14 +16,14 @@ from .feed import Feed
 from .service import (HEATERS, HeaterPage, TargetEdit, container,
                       heater_tile, max_target, nozzle_ready, preset_button,
                       presets, set_ready, set_target, show_heater,
-                      show_material, kept_targets, tapped)
+                      show_material, show_switch, kept_targets, tapped)
 
 # KlipperScreen lists only Klipper's own filament sensor types
 FILAMENT_SENSOR = "snapmaker_j1_filament_sensor "
-HOLD = "hold"
-DISTANCES = (5, 10, 15, 25, HOLD)
+RUN = "run"
+DISTANCES = (5, 10, 25, RUN)
 SPEEDS = (1, 10)
-# How often a held button is looked at (ms)
+# How often the running filament is looked at (ms)
 POLL_MS = 50
 
 
@@ -32,8 +31,8 @@ class Panel(HeaterPage):
     def __init__(self, screen, title):
         super().__init__(screen, title or _("Filament"))
         self.columns = {}
-        # The held button and its feed (None until the nozzle is in place)
-        self.held = self.feed = None
+        # The running filament and its feed (None until the nozzle is in place)
+        self.running = self.feed = None
         gap = self._gtk.font_size // 2
         width = int((self._gtk.content_width - 2 * gap) / 2)
         self.page = Gtk.Box(spacing=gap, margin_bottom=gap // 2)
@@ -77,7 +76,7 @@ class Panel(HeaterPage):
         distances = {}
         for distance in DISTANCES:
             button = self._gtk.Button(
-                label=_("Hold") if distance == HOLD else str(distance))
+                label=_("Run") if distance == RUN else str(distance))
             button.get_style_context().add_class("horizontal_togglebuttons")
             button.connect("clicked", self._set_distance, heater, distance)
             row.pack_start(button, True, True, 0)
@@ -98,7 +97,6 @@ class Panel(HeaterPage):
         unload = self._gtk.Button("arrow-up", _("Unload"), None)
         load = self._gtk.Button("arrow-down", _("Load"), None)
         for button, direction in ((unload, -1), (load, 1)):
-            button.connect("pressed", self._pressed, heater, direction)
             button.connect("clicked", self._clicked, heater, direction)
             row.pack_start(button, True, True, 0)
         column.pack_start(row, True, True, 0)
@@ -176,6 +174,7 @@ class Panel(HeaterPage):
 
     # Distance and speed
     def _set_distance(self, widget, heater, distance):
+        self._stop()
         column = self.columns[heater]
         column["distance"] = distance
         for key, button in column["distances"].items():
@@ -210,9 +209,15 @@ class Panel(HeaterPage):
             column["tool"], length, column["speed"] * 60)
 
     def _clicked(self, button, heater, direction):
+        # While the filament runs, every one of these buttons stops it
+        if self.running is not None:
+            self._stop()
+            return
+        if not self._ready(heater):
+            return
         column = self.columns[heater]
-        # A held button has its say in _pressed
-        if column["distance"] == HOLD or not self._ready(heater):
+        if column["distance"] == RUN:
+            self._run(button, heater, direction)
             return
         # The button stays busy until the move is done (M400), so taps do
         # not pile up
@@ -221,17 +226,15 @@ class Panel(HeaterPage):
                 column["tool"],
                 self._move(column, direction * column["distance"]))})
 
-    def _pressed(self, button, heater, direction):
+    def _run(self, button, heater, direction):
         column = self.columns[heater]
-        if column["distance"] != HOLD or not self._ready(heater):
-            return
-        self._stop()
-        held = self.held = object()
+        running = self.running = object()
+        self._show_running(button)
 
         def answered(response, *args):
             if "error" in response:
-                self._stop(held)
-            elif self.held is held and self.feed is not None:
+                self._stop(running)
+            elif self.running is running and self.feed is not None:
                 self.feed.answered()
 
         def send(length):
@@ -240,19 +243,22 @@ class Panel(HeaterPage):
 
         def in_place(response, *args):
             # Only now: pieces sent while the printer homes would all run
-            # after the release
-            if self.held is held and "error" not in response:
+            # after a stop
+            if "error" in response:
+                self._stop(running)
+            elif self.running is running:
                 self.feed = Feed(column["speed"], send)
 
         def poll():
-            if self.held is not held:
+            if self.running is not running:
                 return False
-            if (not button.get_state_flags() & Gtk.StateFlags.ACTIVE
-                    or not self._idle()
+            if self.feed is not None:
+                self.feed.speed = column["speed"]
+            if (not self._idle()
                     or not nozzle_ready(self._printer, heater)
                     or (self.feed is not None and not self.feed.tick(
                         GLib.get_monotonic_time() / 1e6))):
-                self._stop(held)
+                self._stop(running)
                 return False
             return True
 
@@ -261,6 +267,17 @@ class Panel(HeaterPage):
             in_place)
         GLib.timeout_add(POLL_MS, poll)
 
-    def _stop(self, held=None):
-        if held is None or self.held is held:
-            self.held = self.feed = None
+    def _stop(self, running=None):
+        if running is None or self.running is running:
+            self.running = self.feed = None
+            self._show_running(None)
+
+    def _show_running(self, button):
+        # The button that started the filament is the Stop button
+        for column in self.columns.values():
+            for move, icon, label in zip(
+                    column["move"], ("arrow-up", "arrow-down"),
+                    (_("Unload"), _("Load"))):
+                on = move is button
+                show_switch(self._gtk, move, on, on, (_("Stop"), label),
+                            ("stop", icon))

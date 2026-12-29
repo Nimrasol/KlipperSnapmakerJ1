@@ -34,8 +34,9 @@ released as git tags `vX.Y.Z`.  The update manager shows this version.
 - **New Filament page** in place of the Extrude page, also with a button
   on the home page: both nozzles side by side, each with its heater, the
   material presets, distance, speed (1 to 10 mm/s), Unload and Load.
-  **Hold** moves the filament for as long as the button is held.  Thanks
-  to @hedgehog-bird (#50, #52) and @yopopt (#50).
+  With **Run** the filament moves until a tap on Stop, at most 200 mm.
+  Thanks to @hedgehog-bird (#50, #52), @yopopt (#50) and @obertini78
+  (#50).
 - **Highlighted material preset:** the Filament page, the keypad of the
   heater tiles and the Temperature page show which preset (PLA, ABS, PETG,
   FLEX) the current target belongs to.  The keypad now starts from the

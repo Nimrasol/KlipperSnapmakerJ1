@@ -386,10 +386,11 @@ paused).
 - **PLA, ABS, PETG, FLEX:** heats this nozzle to the temperature of the
   material, which the home page then shows as its target too.  The preset of
   the current target is highlighted.
-- **Distance:** 5, 10, 15 or 25 mm per tap, or **Hold**: the filament
-  moves for as long as Unload or Load is held.  After the release it
-  runs on for about half a second.
-- **Speed:** 1 to 10 mm/s.
+- **Distance:** 5, 10 or 25 mm per tap, or **Run**: a tap
+  on Unload or Load starts the filament and the button becomes **Stop**.
+  After the tap on Stop it runs on for about half a second.  Without a
+  tap it stops by itself after 200 mm.
+- **Speed:** 1 to 10 mm/s, with Run also while the filament moves.
 - **Unload / Load:** pull the filament back or push it forward, homing
   first if needed.  They are grey until the nozzle is on and at most 5°C
   below its target; a tap then says what is missing.
@@ -399,8 +400,8 @@ together: tap the gauges on the [home page](#home-page).
 
 Before the filament moves, the nozzle goes just beside its parking wiper,
 so the filament falls down between the wiper and the bed instead of being
-pressed into the silicone.  With **Hold** this happens first, too: keep
-the button held until the filament moves.
+pressed into the silicone.  With **Run** this happens first, too: the
+button shows Stop at once, the filament follows.
 
 ### Pressure Advance
 

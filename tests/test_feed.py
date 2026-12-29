@@ -1,4 +1,4 @@
-# Pacing of the filament while a button is held
+# Pacing of the filament until a tap on Stop
 #
 # Copyright (C) 2026  Nimrasol
 #
@@ -37,7 +37,7 @@ class FeedTest(unittest.TestCase):
             self.assertLessEqual(ahead, feed.CHUNK + feed.AHEAD + 1e-6)
 
     def test_klipper_does_not_answer(self):
-        # Never a queue of pieces that would run after the release
+        # Never a queue of pieces that would run after the stop
         self.assertAlmostEqual(self.run_feed(5, 60, answer=False)[0], 2.)
 
     def test_no_catching_up_after_a_stall(self):

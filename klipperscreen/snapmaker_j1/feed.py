@@ -1,15 +1,15 @@
-# Pacing of the filament while a button is held (Filament page)
+# Pacing of the filament until a tap on Stop (Filament page)
 #
 # Copyright (C) 2026  Nimrasol
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 #
-# Klipper cannot stop a move that is queued, so a held button feeds small
+# Klipper cannot stop a move that is queued, so the page feeds small
 # pieces and never queues much more than Klipper needs to keep moving.
-# After the release the filament runs on for about half a second.
+# After a stop the filament runs on for about half a second.
 CHUNK = .2          # seconds of motion per piece
 AHEAD = .1          # send the next piece this long before the last one ends
-MAX_LENGTH = 200.   # mm per press, should a release ever get lost
+MAX_LENGTH = 200.   # mm per run, should the stop be forgotten
 
 
 class Feed:
@@ -21,7 +21,7 @@ class Feed:
         self.fed = 0.
 
     def tick(self, now):
-        """Call often while the button is held; False at the longest feed"""
+        """Call often while the filament runs; False at the longest feed"""
         # An unanswered piece may still wait in Klipper (busy, or a slow
         # connection): never more than two of them
         while self.unanswered < 2 and self.end - now < AHEAD:
